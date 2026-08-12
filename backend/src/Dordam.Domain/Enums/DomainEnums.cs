@@ -1,0 +1,106 @@
+namespace Dordam.Domain.Enums;
+
+/// <summary>Channel a post, comment, conversation or notification belongs to.</summary>
+public enum SocialPlatform
+{
+    Facebook = 0,
+    Instagram = 1,
+    WhatsApp = 2,
+}
+
+/// <summary>Lifecycle of a marketing post. Nothing reaches Published without an owner decision.</summary>
+public enum PostStatus
+{
+    Draft = 0,
+    AwaitingApproval = 1,
+    Approved = 2,
+    Published = 3,
+    Rejected = 4,
+    PublishFailed = 5,
+}
+
+/// <summary>What an incoming comment is asking for, as classified by the AI.</summary>
+public enum CommentIntent
+{
+    Unclassified = 0,
+    Price = 1,
+    Availability = 2,
+    Delivery = 3,
+    OrderRequest = 4,
+    Complaint = 5,
+    Ambiguous = 6,
+    Other = 7,
+}
+
+/// <summary>How a comment was or will be handled.</summary>
+public enum CommentStatus
+{
+    Received = 0,
+    AutoReplied = 1,
+    FlaggedForOwner = 2,
+    OwnerReplied = 3,
+    Ignored = 4,
+}
+
+/// <summary>State of a DM thread in the unified inbox.</summary>
+public enum ConversationStatus
+{
+    Open = 0,
+    AwaitingOwner = 1,
+    Escalated = 2,
+    Closed = 3,
+}
+
+/// <summary>Direction of a message relative to the business.</summary>
+public enum MessageDirection
+{
+    Inbound = 0,
+    Outbound = 1,
+}
+
+/// <summary>Who produced a message. Outbound messages are either AI-drafted or owner-written.</summary>
+public enum MessageAuthor
+{
+    Customer = 0,
+    Ai = 1,
+    Owner = 2,
+    System = 3,
+}
+
+/// <summary>
+/// State of a bargaining session. <see cref="EscalatedBelowFloor"/> is the one state the AI can
+/// never resolve on its own — it always waits for the owner.
+/// </summary>
+public enum NegotiationStatus
+{
+    Active = 0,
+    AgreedWithinBounds = 1,
+    EscalatedBelowFloor = 2,
+    OwnerApproved = 3,
+    OwnerRejected = 4,
+    Abandoned = 5,
+}
+
+/// <summary>Whether a product can currently be sold.</summary>
+public enum StockStatus
+{
+    InStock = 0,
+    OutOfStock = 1,
+    Discontinued = 2,
+}
+
+/// <summary>Delivery state of a targeted back-in-stock notification.</summary>
+public enum NotificationStatus
+{
+    Pending = 0,
+    Sent = 1,
+    Failed = 2,
+    Cancelled = 3,
+}
+
+/// <summary>Where a tone sample came from during owner style calibration.</summary>
+public enum StyleSampleSource
+{
+    CalibrationAnswer = 0,
+    PastSentMessage = 1,
+}

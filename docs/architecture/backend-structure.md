@@ -1,100 +1,120 @@
 # Backend structure
 
-Clean Architecture, four projects plus a worker. Dependencies point inward only.
+Clean Architecture, four projects plus a background host. Dependencies point inward only.
 
 ```
-CoPilot.Api ──┬─> CoPilot.Infrastructure ──> CoPilot.Application ──> CoPilot.Domain
-CoPilot.Worker┘
+Dordam.Api ──┬─> Dordam.Infrastructure ──> Dordam.Application ──> Dordam.Domain
+Dordam.Jobs ─┘
 ```
 
-## CoPilot.Domain
+Solution file is `backend/Dordam.slnx` (the .NET 10 XML solution format).
 
-Entities and business rules. No EF Core, no HTTP, no NuGet packages beyond the BCL.
+## Dordam.Domain
 
-| Folder | Holds |
+Entities and business rules. No EF Core, no HTTP, no packages beyond the BCL.
+
+`Common/` holds `BaseEntity` (UUID v7 id, created/updated stamps) and `ITenantOwned`, the
+marker that drives tenant isolation. `Enums/DomainEnums.cs` holds the shared vocabulary.
+
+| Module folder | Entities |
 | --- | --- |
-| `Common/` | `BaseEntity`, `IAuditable`, `ITenantOwned` (carries `BusinessId`), domain event base |
-| `Modules/Identity/` | `AppUser`, roles |
-| `Modules/Businesses/` | `Business` — the tenant root; every other row hangs off it |
-| `Modules/Catalog/` | `Product`, `ProductImage`, `PriceBounds` (floor, max discount), stock state |
-| `Modules/Conversations/` | `Conversation`, `Message`, `Comment`, `Channel`, `Escalation` |
-| `Modules/Negotiation/` | `NegotiationSession`, `Offer`, outcome/settlement |
-| `Modules/Marketing/` | `PostDraft`, `GeneratedCaption`, `PublishRecord`, approval state |
-| `Modules/Orders/` | `Order`, `OrderItem` — what a closed negotiation flows into |
-| `Modules/Analytics/` | inquiry records, per-product metric snapshots |
-| `Modules/Restock/` | `WaitlistEntry`, `RestockRequest`, notification record |
-| `Modules/Integrations/` | `PageConnection` / social account, token status |
-| `Enums/`, `Events/`, `Exceptions/`, `ValueObjects/` | shared domain vocabulary |
+| `Modules/Businesses/` | `Business`, `OwnerStyleSample` |
+| `Modules/Catalog/` | `Product` |
+| `Modules/Marketing/` | `Post` |
+| `Modules/Conversations/` | `Comment`, `Conversation`, `Message` |
+| `Modules/Negotiations/` | `Negotiation` |
+| `Modules/Restock/` | `InquiryContact`, `RestockNotification` |
+| `Modules/Analytics/` | `ProductEngagementStat` |
+| `Modules/Identity/`, `Orders/`, `Integrations/` | empty — reserved for later |
 
-Rule that matters most here: a negotiation can never settle below `PriceBounds.Floor`.
-Enforce it in the domain entity, not in a controller — it is the one mistake that costs
-real money.
+Two decisions worth knowing:
 
-## CoPilot.Application
+- **`Business` is both the tenant root and the owner's login.** One seller, one account, one
+  Page connection, so there is no separate user entity yet. Split it out if a business ever
+  needs more than one operator.
+- **`Negotiation` snapshots the floor and discount bounds when the session opens**, so editing
+  a product later cannot retroactively change what the AI was allowed to agree to.
 
-Use cases, one folder per module, each with `Commands/`, `Queries/`, `Dtos/`, and
-`Services/` where a module needs multi-step orchestration.
+The rule that matters most: a negotiation may never settle below `Product.PriceFloor`. Enforce
+it in the domain, not in a controller — it is the one mistake that costs real money.
 
-- `Common/Interfaces/` — ports the outer layers implement: `IAppDbContext`,
-  `ICurrentBusiness`, `IAiCompletionService`, `IGraphApiClient`, `ITokenProtector`,
-  `IWebhookSignatureVerifier`, `IFileStorage`.
-- `Common/Behaviors/` — cross-cutting pipeline: validation, logging, tenant scoping.
-- `Common/Models/` — `Result<T>`, `PagedResult<T>`, error types.
-- `Ai/Prompts/` — prompt templates versioned as files, one folder per job
-  (classification, reply drafting, negotiation, caption, tone calibration).
-- `Ai/Contracts/` — the typed shapes the model must return (classification verdict, reply
-  draft, negotiation decision), so responses are parsed, not trusted as free text.
+## Dordam.Application
+
+Use cases, one folder per module under `Modules/`, each with `Commands/`, `Queries/`, `Dtos/`
+and `Services/`. Currently only the ports exist:
+
+- `Common/Interfaces/Security/ITenantProvider` — resolves the current business. Implemented in
+  the API from the JWT, and by a null provider at design time.
+- `Common/Interfaces/` also reserves `Persistence/`, `Ai/`, `Meta/`, `Storage/` for the ports
+  the outer layers will implement.
+- `Ai/Prompts/` — prompt templates as versioned files, one folder per job.
+- `Ai/Contracts/` — the typed shapes the model must return, so responses are parsed rather than
+  trusted as free text.
 - `Ai/Guardrails/` — confidence thresholds and the escalate-instead-of-send rules.
 
-## CoPilot.Infrastructure
+## Dordam.Infrastructure
 
-Every implementation detail.
+- `Persistence/DordamDbContext` — eleven `DbSet`s, `snake_case` tables, decimal precision set
+  once in `ConfigureConventions`, and a **global query filter on `BusinessId` for every
+  tenant-owned entity**. An unresolved tenant matches no rows, so isolation fails closed.
+  `Business` is deliberately unfiltered: sign-in has to find the account by email before there
+  is a tenant to filter on.
+- `Persistence/Configurations/` — one `IEntityTypeConfiguration` per entity: lengths, indexes,
+  delete behaviour.
+- `Persistence/Interceptors/AuditingInterceptor` — stamps created/updated on save.
+- `Persistence/DordamDbContextFactory` — design-time factory so `dotnet ef` never boots the API
+  host. Reads the `DORDAM_DB` environment variable.
+- `Configuration/JwtOptions` — issuer, audience, lifetime. The signing key comes from user
+  secrets or environment variables, never from `appsettings.json`.
+- `DependencyInjection.AddInfrastructure` — registers the DbContext, Npgsql and the interceptor.
+- Reserved and empty: `Security/TokenProtection` (Page tokens encrypted at rest),
+  `Security/WebhookVerification` (`X-Hub-Signature-256`), `Integrations/Meta/`, `Ai/Providers/`,
+  `Imaging/`, `Storage/`, `BackgroundJobs/`.
 
-- `Persistence/` — `AppDbContext`, entity `Configurations/`, `Migrations/`,
-  `Interceptors/` (auditing + a global tenant filter), `Seed/`.
-- `Identity/Jwt/`, `Identity/Passwords/` — token issuing, hashing.
-- `Security/TokenProtection/` — Page access tokens encrypted at rest, never logged,
-  never serialized to the frontend.
-- `Security/WebhookVerification/` — `X-Hub-Signature-256` check on every inbound event.
-- `Security/Tenancy/` — resolves the current `BusinessId` from the JWT.
-- `Integrations/Meta/` — OAuth flow, Graph clients split by surface (pages, posts,
-  comments, messenger, instagram), plus webhook payload parsing.
-- `Integrations/WhatsApp/` — Cloud API client.
-- `Ai/Providers/` — Claude API client; `Ai/Serialization/` parses structured responses.
-- `Imaging/Providers/` — third-party image refinement; do not build this in-house.
-- `Storage/Providers/` — raw and refined product photos.
-- `BackgroundJobs/` — restock notification fan-out, analytics snapshots, token health checks.
+### Delete behaviour
 
-## CoPilot.Api
+Cascade flows from `Business`, so deleting a tenant removes its data. History-bearing rows use
+`NoAction` from `Product` (negotiations, waitlist entries, notifications) so analytics survives a
+delisted product; `NoAction` rather than `Restrict` because PostgreSQL defers it to the end of
+the statement, which keeps multi-path cascades from a `Business` delete working. Optional
+product references on `Post`, `Comment` and `Conversation` use `SetNull`.
 
-Thin. Controllers translate HTTP to Application calls and back.
+## Dordam.Api
 
-- `Controllers/` — one per module slice.
-- `Webhooks/` — Meta verification handshake (GET) and event receiver (POST). Signature
-  check runs before anything else touches the payload.
-- `Middleware/` — exception handling, request logging, correlation IDs.
-- `Filters/` — model validation, tenant guard.
-- `Extensions/` — DI registration per layer, auth setup, CORS for the Next.js origin.
-- `Swagger/` — OpenAPI document config; this is the frontend contract.
+Thin — controllers translate HTTP to Application calls.
 
-## CoPilot.Worker
+- `Security/HttpContextTenantProvider` — reads `business_id` from the validated JWT. Nothing
+  else may set the tenant: not a route value, not a query string, not a header.
+- `Extensions/AuthenticationExtensions` — JWT bearer validation. Throws at startup if the
+  signing key is missing rather than running with a weak default.
+- `Extensions/SwaggerExtensions` — OpenAPI document plus the `Bearer` security scheme, so
+  `[Authorize]` endpoints are callable from the Swagger UI. This document is the frontend
+  contract.
+- `Controllers/HealthController` — the only endpoint so far; the `secure` variant exists to
+  prove the auth pipeline end to end.
+- Reserved and empty: `Webhooks/`, `Middleware/`, `Filters/`.
 
-Background host for anything that must not run inside a request: webhook queue draining,
-scheduled analytics rollups, batched restock notifications.
+Note `Swashbuckle.AspNetCore` 10.x sits on `Microsoft.OpenApi` 2.x, which flattened the
+`Microsoft.OpenApi.Models` namespace and changed `AddSecurityRequirement` to take a
+`Func<OpenApiDocument, …>`. Older Swagger snippets found online will not compile.
+
+## Dordam.Jobs
+
+Worker host for anything that must not run inside a request: webhook queue draining, analytics
+rollups, batched restock notifications. Registers no jobs yet, and deliberately does not call
+`AddInfrastructure` until it has a tenant provider of its own — background work has no HTTP
+context, so it will need an explicit system-scope provider and `IgnoreQueryFilters()` where it
+legitimately crosses tenants.
 
 ## Tests
 
-- `CoPilot.UnitTests/` — domain rules (negotiation floor, escalation triggers) and
-  application handlers with fakes.
-- `CoPilot.IntegrationTests/` — API endpoints, EF queries against a real PostgreSQL
-  (Testcontainers), and webhook signature verification.
+- `Dordam.UnitTests` — domain rules (negotiation floor, escalation triggers) and handlers with fakes.
+- `Dordam.IntegrationTests` — endpoints, EF queries against real PostgreSQL, webhook signature checks.
 
 ## Non-negotiables
 
-1. Every query is scoped by `BusinessId` — enforced by a global query filter, not by
-   remembering to add a `Where`.
+1. Every query is scoped by `BusinessId` — by global filter, not by remembering a `Where`.
 2. Page access tokens and the app secret exist only in backend configuration.
-3. The AI receives the minimum context needed — the relevant message and product, not a
-   full chat history.
-4. Nothing publishes to a Page and nothing settles below a price floor without an explicit
-   owner decision recorded in `Approvals`.
+3. The AI receives the minimum context needed, not full chat histories.
+4. Nothing publishes to a Page and nothing settles below a price floor without a recorded owner
+   decision.

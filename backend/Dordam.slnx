@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dordam.Api/Dordam.Api.csproj" />
+    <Project Path="src/Dordam.Application/Dordam.Application.csproj" />
+    <Project Path="src/Dordam.Domain/Dordam.Domain.csproj" />
+    <Project Path="src/Dordam.Infrastructure/Dordam.Infrastructure.csproj" />
+    <Project Path="src/Dordam.Jobs/Dordam.Jobs.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Dordam.IntegrationTests/Dordam.IntegrationTests.csproj" />
+    <Project Path="tests/Dordam.UnitTests/Dordam.UnitTests.csproj" />
+  </Folder>
+</Solution>

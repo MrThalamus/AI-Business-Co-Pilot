@@ -1,54 +1,83 @@
 # Getting started
 
-Nothing is scaffolded yet — this repo currently holds the folder structure only.
+The backend skeleton is scaffolded and builds. What is here: five projects, eleven domain
+entities mapped through `DordamDbContext`, the `InitialCreate` migration, and JWT + Swagger
+auth wiring. No feature logic.
 
 ## Prerequisites
 
-- .NET SDK 10 (`dotnet --version` → 10.0.x) — installed
-- PostgreSQL 16+ (local install or Docker)
-- Node.js 20+ (frontend)
-- A Meta Developer app with the demo Page added as a Tester
+- .NET SDK 10
+- PostgreSQL 16+ (this machine has 18 running as service `postgresql-x64-18`)
+- `dotnet-ef` tools — `dotnet tool update --global dotnet-ef`
+- Node.js 20+ for the frontend
 
-## Backend — first scaffold
+## One-time local setup
 
-Run from `backend/`:
-
-```
-dotnet new sln -n CoPilot
-dotnet new classlib -o src/CoPilot.Domain
-dotnet new classlib -o src/CoPilot.Application
-dotnet new classlib -o src/CoPilot.Infrastructure
-dotnet new webapi   -o src/CoPilot.Api
-dotnet new worker   -o src/CoPilot.Worker
-dotnet new xunit    -o tests/CoPilot.UnitTests
-dotnet new xunit    -o tests/CoPilot.IntegrationTests
-```
-
-Then add every project to the solution and wire the references inward only:
-Api → Infrastructure → Application → Domain, and Worker → Infrastructure.
-
-Delete the `Class1.cs` / `WeatherForecast` files the templates generate.
-
-Key packages: `Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore.Design`,
-`Microsoft.AspNetCore.Authentication.JwtBearer`, `Swashbuckle.AspNetCore`, `FluentValidation`,
-plus MediatR if we go the CQRS-handler route (the `Commands/`/`Queries/` folders assume it).
-
-## Secrets
-
-Never in `appsettings.json`. In development:
+### 1. Create the database
 
 ```
-cd src/CoPilot.Api
-dotnet user-secrets init
-dotnet user-secrets set "ConnectionStrings:Default" "..."
-dotnet user-secrets set "Meta:AppSecret" "..."
-dotnet user-secrets set "Jwt:SigningKey" "..."
-dotnet user-secrets set "Ai:ApiKey" "..."
+& "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -U postgres dordam_dev
 ```
 
-## Build order (matches the concept note's phases)
+It will prompt for the `postgres` password set during the PostgreSQL install.
 
-1. Auth + Business tenancy + Meta OAuth connection — everything else depends on it.
+### 2. Point the app at it
+
+Secrets never go in `appsettings.json`. The signing key is already set in user secrets;
+replace the connection string placeholder with the real password:
+
+```
+cd backend/src/Dordam.Api
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=dordam_dev;Username=postgres;Password=<your-password>"
+dotnet user-secrets list
+```
+
+### 3. Apply the migration
+
+The EF tools read `DORDAM_DB` rather than the API's configuration, because
+`DordamDbContextFactory` lets migrations run without booting the host:
+
+```
+cd backend
+$env:DORDAM_DB = "Host=localhost;Port=5432;Database=dordam_dev;Username=postgres;Password=<your-password>"
+dotnet ef database update --project src/Dordam.Infrastructure --startup-project src/Dordam.Infrastructure
+```
+
+Expect eleven tables and 29 indexes. The same DDL is checked in as
+[scripts/dordam-initial.sql](../../scripts/dordam-initial.sql) (idempotent) if you would
+rather apply it with `psql`.
+
+### 4. Run it
+
+```
+cd backend/src/Dordam.Api
+dotnet run
+```
+
+Swagger UI is at `/swagger`. `GET /api/health` answers anonymously;
+`GET /api/health/secure` returns 401 until a token exists, which is the whole point of it.
+
+## Working with migrations
+
+```
+dotnet ef migrations add <Name> --project src/Dordam.Infrastructure --startup-project src/Dordam.Infrastructure --output-dir Persistence/Migrations
+dotnet ef migrations remove --project src/Dordam.Infrastructure --startup-project src/Dordam.Infrastructure
+```
+
+Both projects are `Dordam.Infrastructure` on purpose — the design-time factory means the API
+host is never started to run tooling.
+
+## Package versions
+
+EF Core, Npgsql and the ASP.NET packages are pinned to 10.0.x. `Microsoft.EntityFrameworkCore`
+and `.Relational` are referenced explicitly in Infrastructure so the version the `Design`
+package pulls in privately does not diverge from the one Npgsql flows outward — without that,
+the build reports MSB3277 assembly conflicts in `Dordam.Api` and `Dordam.Jobs`.
+
+## Build order for features
+
+1. Auth (register/login, token issuing) + Meta OAuth connection — everything depends on the
+   tenant existing and the JWT carrying `business_id`.
 2. Products + Marketing pipeline (photo → caption → approval → publish).
 3. Webhook receiver + Comment handling + Restock waitlist.
 4. Inbox handling.
@@ -57,6 +86,7 @@ dotnet user-secrets set "Ai:ApiKey" "..."
 
 ## Frontend
 
-Teammate runs `npx create-next-app@latest` into `frontend/`, keeping the folder layout
-already present under `frontend/src/`. API types are generated from the backend's
-OpenAPI document rather than written by hand.
+Run `npx create-next-app@latest` into `frontend/`, keeping the folder layout already present
+under `frontend/src/`. Generate API types from `/swagger/v1/swagger.json` rather than writing
+them by hand. CORS already allows `http://localhost:3000`; change it under `Cors:AllowedOrigins`
+in `appsettings.json`.

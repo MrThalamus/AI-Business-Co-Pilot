@@ -15,7 +15,8 @@ coverage*.json
 coverage*.xml
 
 # Local secrets — never commit. Use `dotnet user-secrets` in dev.
-appsettings.Development.json
+# appsettings.Development.json is tracked on purpose: it holds logging config only,
+# never a connection string or a signing key.
 appsettings.Local.json
 *.pfx
 *.p12

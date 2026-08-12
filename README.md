@@ -20,25 +20,27 @@ types are generated from it — no hand-written duplicate models.
 
 ```
 AI-Business-Co-Pilot/
-├── backend/
+├── backend/                         Dordam.slnx
 │   ├── src/
-│   │   ├── CoPilot.Domain/          entities, enums, domain events — no dependencies
-│   │   ├── CoPilot.Application/     use cases, DTOs, AI prompts, port interfaces
-│   │   ├── CoPilot.Infrastructure/  EF Core, Meta Graph, AI provider, storage, jobs
-│   │   ├── CoPilot.Api/             controllers, webhooks, middleware, Swagger, DI
-│   │   └── CoPilot.Worker/          out-of-band processing (webhook queue, snapshots)
+│   │   ├── Dordam.Domain/           entities, enums — no dependencies
+│   │   ├── Dordam.Application/      use cases, DTOs, AI prompts, port interfaces
+│   │   ├── Dordam.Infrastructure/   EF Core + PostgreSQL, Meta Graph, AI provider, storage
+│   │   ├── Dordam.Api/              controllers, webhooks, middleware, Swagger, DI
+│   │   └── Dordam.Jobs/             out-of-band processing (webhook queue, snapshots)
 │   └── tests/
-│       ├── CoPilot.UnitTests/
-│       └── CoPilot.IntegrationTests/
+│       ├── Dordam.UnitTests/
+│       └── Dordam.IntegrationTests/
 ├── frontend/                        Next.js App Router shell
 ├── docs/                            architecture, database, api, security, setup, product
-├── scripts/                         dev helpers (db reset, seed, codegen)
+├── scripts/                         dev helpers, generated SQL
 └── .github/workflows/               CI
 ```
 
-Dependency direction is strictly inward: `Api → Infrastructure → Application → Domain`.
-`Application` never references `Infrastructure`; it declares interfaces under
-`Common/Interfaces/` that `Infrastructure` implements.
+The assembly prefix is `Dordam` — দরদাম, the bargaining that the negotiation module is named for.
+
+Dependency direction is strictly inward: `Api → Infrastructure → Application → Domain`,
+with `Jobs → Infrastructure`. `Application` never references `Infrastructure`; it declares
+interfaces under `Common/Interfaces/` that the outer layers implement.
 
 See [docs/architecture/backend-structure.md](docs/architecture/backend-structure.md) for
 what belongs in each folder.
@@ -63,5 +65,9 @@ owner screen), and `Webhooks`.
 
 ## Status
 
-Structure only — no code yet. Next steps are in
+Skeleton complete: the five projects build, the eleven domain entities are mapped through
+`DordamDbContext` onto PostgreSQL, the `InitialCreate` migration is generated, and JWT +
+Swagger bearer auth are wired. No feature logic yet — the only endpoint is `/api/health`.
+
+Setup and the build order for features are in
 [docs/setup/getting-started.md](docs/setup/getting-started.md).
