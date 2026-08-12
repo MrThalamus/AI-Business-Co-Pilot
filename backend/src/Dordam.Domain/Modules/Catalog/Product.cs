@@ -50,6 +50,43 @@ public class Product : BaseEntity, ITenantOwned
 
     public DateTimeOffset? LastRestockedAtUtc { get; set; }
 
+    /// <summary>
+    /// The lowest price the AI may agree to, or null when this product is not negotiable at all.
+    ///
+    /// The two bounds are alternative ways of saying the same thing, so when an owner sets both,
+    /// the tighter one wins — a mistake here costs real money, so it resolves in the seller's
+    /// favour. A negotiable product with neither bound set cannot go below list price.
+    /// </summary>
+    public decimal? GetEffectiveFloor()
+    {
+        if (!NegotiationEnabled)
+        {
+            return null;
+        }
+
+        var floorFromPercent = MaxDiscountPercent.HasValue
+            ? RoundUpToPaisa(Price * (1m - (MaxDiscountPercent.Value / 100m)))
+            : (decimal?)null;
+
+        return (PriceFloor, floorFromPercent) switch
+        {
+            (null, null) => Price,
+            (null, { } fromPercent) => fromPercent,
+            ({ } floor, null) => floor,
+            ({ } floor, { } fromPercent) => Math.Max(floor, fromPercent),
+        };
+    }
+
+    /// <summary>
+    /// Whether the AI may close at this price on its own. False means escalate to the owner —
+    /// including when negotiation is switched off, so the answer fails closed either way.
+    /// </summary>
+    public bool IsOfferWithinBounds(decimal offer) =>
+        GetEffectiveFloor() is { } floor && offer >= floor;
+
+    /// <summary>Rounds a derived floor upward, so rounding never quietly gives away margin.</summary>
+    private static decimal RoundUpToPaisa(decimal value) => Math.Ceiling(value * 100m) / 100m;
+
     // --- navigation ---
 
     public ICollection<Post> Posts { get; set; } = [];
