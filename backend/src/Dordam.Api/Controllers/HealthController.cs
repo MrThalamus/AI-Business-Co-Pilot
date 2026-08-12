@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using Dordam.Api.Security;
+using Dordam.Application.Common.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -26,6 +26,6 @@ public class HealthController : ControllerBase
     public IActionResult GetSecure() => Ok(new
     {
         status = "authenticated",
-        businessId = User.FindFirstValue(HttpContextTenantProvider.BusinessIdClaim),
+        businessId = User.FindFirstValue(DordamClaims.BusinessId),
     });
 }

@@ -1,5 +1,6 @@
 using Dordam.Api.Extensions;
 using Dordam.Api.Security;
+using Dordam.Application;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Infrastructure;
 
@@ -13,6 +14,7 @@ builder.Services.AddHttpContextAccessor();
 // The tenant always comes from the validated token, never from the request body or route.
 builder.Services.AddScoped<ITenantProvider, HttpContextTenantProvider>();
 
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddDordamAuthentication(builder.Configuration);
 builder.Services.AddDordamSwagger();

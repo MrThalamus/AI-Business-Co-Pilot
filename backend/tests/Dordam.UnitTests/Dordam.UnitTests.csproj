@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Dordam.Application\Dordam.Application.csproj" />
+    <ProjectReference Include="..\..\src\Dordam.Infrastructure\Dordam.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

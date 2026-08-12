@@ -64,6 +64,14 @@ and `Services/`. Currently only the ports exist:
 - `Persistence/Interceptors/AuditingInterceptor` — stamps created/updated on save.
 - `Persistence/DordamDbContextFactory` — design-time factory so `dotnet ef` never boots the API
   host. Reads the `DORDAM_DB` environment variable.
+- `Identity/Passwords/PasswordHasher` — BCrypt at work factor 12, via BCrypt.Net-Next's
+  **enhanced** mode. Enhanced mode matters here: plain bcrypt silently truncates its input at 72
+  *bytes*, and Bangla runs ~3 bytes per character in UTF-8, so a seller's 25-character Bangla
+  passphrase would be cut off. Enhanced mode SHA-384 pre-hashes first, which removes the limit.
+  Hashing and verifying must both stay on enhanced mode — mixing them fails every login.
+- `Identity/Jwt/JwtTokenService` — mints the access token. The `business_id` claim it writes is
+  the only thing that scopes queries; the name lives in `DordamClaims` so the writer and the
+  reader cannot drift apart.
 - `Configuration/JwtOptions` — issuer, audience, lifetime. The signing key comes from user
   secrets or environment variables, never from `appsettings.json`.
 - `DependencyInjection.AddInfrastructure` — registers the DbContext, Npgsql and the interceptor.

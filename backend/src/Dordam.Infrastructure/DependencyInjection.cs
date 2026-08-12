@@ -1,4 +1,8 @@
+using Dordam.Application.Common.Interfaces.Persistence;
+using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Infrastructure.Configuration;
+using Dordam.Infrastructure.Identity.Jwt;
+using Dordam.Infrastructure.Identity.Passwords;
 using Dordam.Infrastructure.Persistence;
 using Dordam.Infrastructure.Persistence.Interceptors;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +36,12 @@ public static class DependencyInjection
 
             options.AddInterceptors(provider.GetRequiredService<AuditingInterceptor>());
         });
+
+        services.AddScoped<IDordamDbContext>(provider =>
+            provider.GetRequiredService<DordamDbContext>());
+
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
 
         return services;
     }

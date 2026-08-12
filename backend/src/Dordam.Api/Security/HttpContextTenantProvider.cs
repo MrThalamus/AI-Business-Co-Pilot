@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Dordam.Application.Common.Interfaces.Security;
+using Dordam.Application.Common.Security;
 
 namespace Dordam.Api.Security;
 
@@ -10,14 +11,11 @@ namespace Dordam.Api.Security;
 /// </summary>
 public class HttpContextTenantProvider(IHttpContextAccessor accessor) : ITenantProvider
 {
-    /// <summary>Claim the API issues to identify the signed-in business.</summary>
-    public const string BusinessIdClaim = "business_id";
-
     public Guid? BusinessId
     {
         get
         {
-            var value = accessor.HttpContext?.User.FindFirstValue(BusinessIdClaim);
+            var value = accessor.HttpContext?.User.FindFirstValue(DordamClaims.BusinessId);
 
             return Guid.TryParse(value, out var businessId) ? businessId : null;
         }

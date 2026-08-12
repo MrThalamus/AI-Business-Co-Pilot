@@ -1,3 +1,4 @@
+using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
@@ -16,7 +17,7 @@ namespace Dordam.Infrastructure.Persistence;
 /// a Where clause.
 /// </summary>
 public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantProvider tenant)
-    : DbContext(options)
+    : DbContext(options), IDordamDbContext
 {
     private readonly ITenantProvider _tenant = tenant;
 

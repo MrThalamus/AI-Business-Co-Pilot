@@ -1,0 +1,41 @@
+using Dordam.Domain.Modules.Analytics;
+using Dordam.Domain.Modules.Businesses;
+using Dordam.Domain.Modules.Catalog;
+using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Marketing;
+using Dordam.Domain.Modules.Negotiations;
+using Dordam.Domain.Modules.Restock;
+using Microsoft.EntityFrameworkCore;
+
+namespace Dordam.Application.Common.Interfaces.Persistence;
+
+/// <summary>
+/// The database as the Application layer sees it. Keeps use cases free of a direct EF Core
+/// dependency while still allowing LINQ, which is the point of the abstraction.
+/// </summary>
+public interface IDordamDbContext
+{
+    DbSet<Business> Businesses { get; }
+
+    DbSet<OwnerStyleSample> OwnerStyleSamples { get; }
+
+    DbSet<Product> Products { get; }
+
+    DbSet<Post> Posts { get; }
+
+    DbSet<Comment> Comments { get; }
+
+    DbSet<Conversation> Conversations { get; }
+
+    DbSet<Message> Messages { get; }
+
+    DbSet<Negotiation> Negotiations { get; }
+
+    DbSet<InquiryContact> InquiryContacts { get; }
+
+    DbSet<RestockNotification> RestockNotifications { get; }
+
+    DbSet<ProductEngagementStat> ProductEngagementStats { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}
