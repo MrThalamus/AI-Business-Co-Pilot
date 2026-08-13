@@ -1,0 +1,3 @@
+export function Badge({ children, tone = 'gray' }: { children: React.ReactNode; tone?: 'green'|'amber'|'red'|'blue'|'gray' }) { return <span className={`badge ${tone}`}>{children}</span>; }
+export function PageIntro({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) { return <div className="row" style={{marginBottom:18}}><div><h2 className="section-title" style={{fontSize:16}}>{title}</h2><p className="section-sub">{description}</p></div>{action}</div>; }
+export function Card({ children, className = '', style }: { children: React.ReactNode; className?: string; style?: React.CSSProperties }) { return <section className={`card ${className}`} style={style}>{children}</section>; }
