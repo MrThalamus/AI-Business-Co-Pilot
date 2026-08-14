@@ -8,6 +8,9 @@ public enum ResultError
     Unauthorized = 2,
     NotFound = 3,
     Conflict = 4,
+
+    /// <summary>A dependency we do not control is down or misconfigured. Retrying may work.</summary>
+    Unavailable = 5,
 }
 
 /// <summary>

@@ -32,8 +32,8 @@ AI-Business-Co-Pilot/
 │       └── Dordam.IntegrationTests/
 ├── frontend/                        Next.js App Router shell
 ├── docs/                            architecture, database, api, security, setup, product
-├── scripts/                         dev helpers, generated SQL
-└── .github/workflows/               CI
+├── scripts/                         generated SQL
+└── .github/workflows/               CI (placeholder — nothing wired up yet)
 ```
 
 The assembly prefix is `Dordam` — দরদাম, the bargaining that the negotiation module is named for.
@@ -65,9 +65,21 @@ owner screen), and `Webhooks`.
 
 ## Status
 
-Skeleton complete: the five projects build, the eleven domain entities are mapped through
-`DordamDbContext` onto PostgreSQL, the `InitialCreate` migration is generated, and JWT +
-Swagger bearer auth are wired. No feature logic yet — the only endpoint is `/api/health`.
+Foundation complete: eleven domain entities mapped through `DordamDbContext` onto PostgreSQL,
+migrations applied, JWT + Swagger bearer auth wired, and every query scoped to the signed-in
+business by an EF global query filter that fails closed.
 
-Setup and the build order for features are in
+Working today:
+
+| Area | Endpoints | Notes |
+| --- | --- | --- |
+| Auth | `/api/auth/register`, `/login`, `/me` | BCrypt (enhanced mode, work factor 12) — safe for Bangla passphrases past bcrypt's 72-**byte** limit |
+| Products | `/api/products` CRUD + `PATCH /{id}/stock` | Price floor and max-discount bounds; the tighter of the two wins |
+| Marketing | `/api/posts` + `generate`, `approve`, `reject`, `publish`, `image` | Nothing publishes without an explicit owner approval |
+
+Not built yet: Meta OAuth connect, webhook receiver, comment handling, inbox, negotiation,
+analytics, restock. Two paths cannot succeed until they are — caption generation needs an
+Anthropic key, and publishing needs a connected Page.
+
+Setup, the verification loop, and the build order for features are in
 [docs/setup/getting-started.md](docs/setup/getting-started.md).

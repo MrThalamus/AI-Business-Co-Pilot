@@ -1,6 +1,346 @@
-@Dordam.Api_HostAddress = http://localhost:5112
+### Dordam API — end-to-end verification
+###
+### Run these top to bottom against a freshly started API. Every request carries the status it
+### should return; anything else is a regression. The token is captured from the login response
+### and flows into everything after it, so there is no JWT to copy by hand.
+###
+### Works in VS Code (REST Client extension) and Visual Studio. `Ctrl+Alt+R` / the green arrow.
+###
+### Prerequisites:
+###   cd backend/src/Dordam.Api && dotnet run     (listens on http://localhost:5112)
+###   user-secrets must hold ConnectionStrings:Default and Jwt:SigningKey.
 
-GET {{Dordam.Api_HostAddress}}/weatherforecast/
+@host = http://localhost:5112
+
+### ---------------------------------------------------------------------------------------------
+### 1. Health — is it up, and is the auth pipeline wired?
+### ---------------------------------------------------------------------------------------------
+
+### 200 — anonymous liveness. If this fails, nothing below is worth running.
+GET {{host}}/api/health
 Accept: application/json
 
+### 401 — the same app, but this one requires a token. Proves auth is actually enforced,
+### not merely configured.
+GET {{host}}/api/health/secure
+Accept: application/json
+
+### ---------------------------------------------------------------------------------------------
+### 2. Auth
+### ---------------------------------------------------------------------------------------------
+
+### 200 first time, 409 after that ("An account with this email already exists").
+### A 409 here is fine — it means the account is present and you can go straight to login.
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "rahim@shop.com.bd",
+  "password": "ChotoDokan#2026",
+  "ownerName": "Rahim Uddin",
+  "businessName": "Rahim's Cloth House",
+  "phoneNumber": "+8801711000000"
+}
+
+### 200 — the token source for every request below.
+# @name login
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "rahim@shop.com.bd",
+  "password": "ChotoDokan#2026"
+}
+
 ###
+@token = {{login.response.body.$.accessToken}}
+@businessId = {{login.response.body.$.business.id}}
+
+### 200 — the secured health endpoint again, this time with the token. `businessId` in the
+### response must match the id from the login response.
+GET {{host}}/api/health/secure
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — the signed-in business, resolved from the token and not from any parameter.
+### Note what is absent from the response: no password hash, no Page access token.
+GET {{host}}/api/auth/me
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 3. Products — the catalogue and its negotiation bounds
+### ---------------------------------------------------------------------------------------------
+
+### 201 — both bounds are set on purpose. Price 5000 with a 4200 floor and a 10% max discount
+### resolves to an effectiveFloor of 4500: the tighter of the two wins. Check that field in the
+### response, because it is the number the negotiation AI will be held to.
+# @name createProduct
+POST {{host}}/api/products
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "Cotton Saree - Jamdani (Premium)",
+  "description": "Handloom jamdani, 100% cotton. Free delivery inside Dhaka.",
+  "sku": "SAREE-JAM-001",
+  "price": 5000.00,
+  "priceFloor": 4200.00,
+  "maxDiscountPercent": 10,
+  "negotiationEnabled": true,
+  "stockQuantity": 12,
+  "stockStatus": 0
+}
+
+###
+@productId = {{createProduct.response.body.$.id}}
+
+### 200 — paged list, scoped to this business. No endpoint here accepts a business id.
+GET {{host}}/api/products?page=1&pageSize=20
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200
+GET {{host}}/api/products/{{productId}}
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — stock is its own endpoint rather than part of an edit, because going out of stock and
+### coming back is what the restock waitlist will key off. 1 = OutOfStock.
+PATCH {{host}}/api/products/{{productId}}/stock
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "stockQuantity": 0,
+  "stockStatus": 1
+}
+
+### 200 — back in stock. 0 = InStock. Expect lastRestockedAtUtc to be set.
+PATCH {{host}}/api/products/{{productId}}/stock
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "stockQuantity": 20,
+  "stockStatus": 0
+}
+
+### ---------------------------------------------------------------------------------------------
+### 4. Marketing pipeline — photo in, approved post out
+###
+### The order is fixed and enforced by the service:
+###   Draft --generate--> AwaitingApproval --approve--> Approved --publish--> Published
+### Nothing skips a step. See the refusals in section 5.
+### ---------------------------------------------------------------------------------------------
+
+### 201 — upload a raw product photo. `sample-product.png` sits beside this file.
+### Only image/jpeg, image/png and image/webp are accepted, max 10MB.
+### The stored file gets a generated name under a per-business folder — the uploaded filename is
+### never used as a path.
+# @name createPost
+POST {{host}}/api/posts
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=DordamBoundary
+
+--DordamBoundary
+Content-Disposition: form-data; name="productId"
+
+{{productId}}
+--DordamBoundary
+Content-Disposition: form-data; name="photo"; filename="sample-product.png"
+Content-Type: image/png
+
+< ./sample-product.png
+--DordamBoundary--
+
+###
+@postId = {{createPost.response.body.$.id}}
+
+### 200 — the draft. status 0 = Draft, productName resolved from the linked product,
+### imageWasRefined false because no image provider is configured yet (the API says it skipped
+### the work rather than pretending the photo was processed).
+GET {{host}}/api/posts/{{postId}}
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — the owner's own image, served through an authorized endpoint rather than as a static
+### file, because the uploads folder is per-business and serving it publicly would make one
+### seller's photos fetchable by anyone with the URL. Expect image/png.
+GET {{host}}/api/posts/{{postId}}/image?variant=raw
+Authorization: Bearer {{token}}
+
+### 200 with a key configured — 503 without one.
+###
+### The 503 ("The caption service is not available right now. The draft has been kept") is
+### correct behaviour on a machine with no Ai:ApiKey, not a failure. The draft survives.
+###
+### NOTE: without a working key the post stays in Draft, so approve/publish below cannot be
+### reached — approve requires AwaitingApproval. See getting-started.md for the SQL one-liner
+### that moves a draft forward when you want to exercise the approval gate without a key.
+POST {{host}}/api/posts/{{postId}}/generate
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "language": "banglish"
+}
+
+### 200 once the post is AwaitingApproval — 409 while it is still a Draft, which is what you
+### will see if the generate step above returned 503.
+### Send editedCaption to approve your own wording instead of the generated one; whatever comes
+### back from this call is exactly what publishes.
+POST {{host}}/api/posts/{{postId}}/approve
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "editedCaption": null
+}
+
+### 409 if the post is still a Draft — 400 once it is Approved:
+### "No Facebook Page is connected. Connect a Page before publishing."
+###
+### Both are correct. The 409 is the approval gate refusing an unapproved post; the 400 is the
+### next check along, once the gate has been passed. Publishing cannot currently return 200 by
+### any route, because the Meta OAuth connect flow does not exist yet and so
+### Business.FacebookPageId can never be populated through the API.
+POST {{host}}/api/posts/{{postId}}/publish
+Authorization: Bearer {{token}}
+
+### 200 — reject clears finalCaption and sets status 4 = Rejected.
+POST {{host}}/api/posts/{{postId}}/reject
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "reason": "Photo is too dark, will reshoot."
+}
+
+### 200 — paged list of this business's posts.
+GET {{host}}/api/posts?page=1&pageSize=20
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 5. Refusals — the promises, not the features
+###
+### These are the requests that must FAIL. Each one corresponds to a commitment the product
+### makes to its sellers, so a 200 here is a far worse bug than a 500 anywhere above.
+### ---------------------------------------------------------------------------------------------
+
+### 401 — wrong password. The response must not distinguish "no such account" from
+### "wrong password".
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "rahim@shop.com.bd",
+  "password": "definitely-not-the-password"
+}
+
+### 401 — no token at all.
+GET {{host}}/api/products
+Accept: application/json
+
+### 401 — a syntactically valid but forged token.
+GET {{host}}/api/products
+Accept: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmb3JnZWQifQ.not-a-real-signature
+
+### 409 — a rejected post cannot be published. Nothing reaches a seller's audience without an
+### explicit approval; this is the single most important refusal in the API.
+POST {{host}}/api/posts/{{postId}}/publish
+Authorization: Bearer {{token}}
+
+### 409 — a rejected post cannot be approved either. Approval only accepts AwaitingApproval.
+POST {{host}}/api/posts/{{postId}}/approve
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "editedCaption": "Trying to sneak a caption past the state machine"
+}
+
+### 404 — an id that does not exist.
+GET {{host}}/api/posts/00000000-0000-0000-0000-000000000000
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 6. Tenant isolation — the check that matters most
+###
+### A second business signs in and tries to touch the first one's data. Every attempt must come
+### back 404, NOT 403: a 403 would confirm the id exists, which is itself a leak. The isolation
+### is enforced by EF global query filters, so the row is simply not visible to the query.
+### ---------------------------------------------------------------------------------------------
+
+### 200 first time, 409 after.
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "karim@electronics.com.bd",
+  "password": "DokanPass#2026",
+  "ownerName": "Karim Ahmed",
+  "businessName": "Karim Electronics",
+  "phoneNumber": "+8801811000000"
+}
+
+### 200 — a different business's token.
+# @name loginB
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "karim@electronics.com.bd",
+  "password": "DokanPass#2026"
+}
+
+###
+@tokenB = {{loginB.response.body.$.accessToken}}
+
+### 404 — business B reading business A's post.
+GET {{host}}/api/posts/{{postId}}
+Accept: application/json
+Authorization: Bearer {{tokenB}}
+
+### 404 — business B fetching business A's product photo.
+GET {{host}}/api/posts/{{postId}}/image?variant=raw
+Authorization: Bearer {{tokenB}}
+
+### 404 — business B approving business A's post.
+POST {{host}}/api/posts/{{postId}}/approve
+Content-Type: application/json
+Authorization: Bearer {{tokenB}}
+
+{
+  "editedCaption": null
+}
+
+### 404 — business B reading business A's product.
+GET {{host}}/api/products/{{productId}}
+Accept: application/json
+Authorization: Bearer {{tokenB}}
+
+### 404 — business B deleting business A's product.
+DELETE {{host}}/api/products/{{productId}}
+Authorization: Bearer {{tokenB}}
+
+### 200 with totalCount 0 — business B's own list is empty. Not an error, just nothing there:
+### the filter is applied to every query, not bolted onto individual endpoints.
+GET {{host}}/api/posts?page=1&pageSize=20
+Accept: application/json
+Authorization: Bearer {{tokenB}}
+
+### ---------------------------------------------------------------------------------------------
+### 7. Cleanup — optional, leaves the dev database as you found it
+### ---------------------------------------------------------------------------------------------
+
+### 204 — a post that is not Published can be deleted.
+DELETE {{host}}/api/posts/{{postId}}
+Authorization: Bearer {{token}}
+
+### 204
+DELETE {{host}}/api/products/{{productId}}
+Authorization: Bearer {{token}}

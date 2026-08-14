@@ -27,6 +27,15 @@ public class Post : BaseEntity, ITenantOwned
 
     public string? RefinedImageUrl { get; set; }
 
+    /// <summary>
+    /// False when refinement was skipped rather than applied. Recorded so the approval screen can
+    /// tell the owner they are looking at their raw photo, instead of implying it was processed.
+    /// </summary>
+    public bool ImageWasRefined { get; set; }
+
+    /// <summary>Which service refined the image, for the audit trail.</summary>
+    public string? ImageRefinementProvider { get; set; }
+
     /// <summary>What the model wrote.</summary>
     public string? GeneratedCaption { get; set; }
 

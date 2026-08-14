@@ -1,4 +1,3 @@
-using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Auth.Dtos;
 using Dordam.Application.Modules.Auth.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -10,10 +9,8 @@ namespace Dordam.Api.Controllers;
 /// Owner registration and sign-in. Everything else in the API needs the token these endpoints
 /// issue, because the tenant filter has nothing to filter on without it.
 /// </summary>
-[ApiController]
 [Route("api/auth")]
-[Produces("application/json")]
-public class AuthController(IAuthService authService) : ControllerBase
+public class AuthController(IAuthService authService) : ApiControllerBase
 {
     /// <summary>Creates a business and its owner account, and signs it in.</summary>
     [HttpPost("register")]
@@ -50,15 +47,4 @@ public class AuthController(IAuthService authService) : ControllerBase
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
-
-    private ObjectResult Problem<T>(Result<T> result) => Problem(
-        detail: result.Message,
-        statusCode: result.Error switch
-        {
-            ResultError.Validation => StatusCodes.Status400BadRequest,
-            ResultError.Unauthorized => StatusCodes.Status401Unauthorized,
-            ResultError.NotFound => StatusCodes.Status404NotFound,
-            ResultError.Conflict => StatusCodes.Status409Conflict,
-            _ => StatusCodes.Status500InternalServerError,
-        });
 }

@@ -16,6 +16,7 @@ public class PostConfiguration : IEntityTypeConfiguration<Post>
         builder.Property(p => p.RefinedImageUrl).HasMaxLength(1000);
         builder.Property(p => p.GeneratedCaption).HasMaxLength(4000);
         builder.Property(p => p.FinalCaption).HasMaxLength(4000);
+        builder.Property(p => p.ImageRefinementProvider).HasMaxLength(64);
         builder.Property(p => p.ExternalPostId).HasMaxLength(128);
         builder.Property(p => p.FailureReason).HasMaxLength(1000);
 

@@ -11,11 +11,9 @@ namespace Dordam.Api.Controllers;
 /// The seller's catalogue, including the negotiation bounds. Every action is scoped to the
 /// business in the token — no endpoint here accepts a business id from the caller.
 /// </summary>
-[ApiController]
 [Route("api/products")]
 [Authorize]
-[Produces("application/json")]
-public class ProductsController(IProductService products) : ControllerBase
+public class ProductsController(IProductService products) : ApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType<PagedResult<ProductResponse>>(StatusCodes.Status200OK)]
@@ -84,15 +82,4 @@ public class ProductsController(IProductService products) : ControllerBase
 
         return result.IsSuccess ? NoContent() : Problem(result);
     }
-
-    private ObjectResult Problem<T>(Result<T> result) => Problem(
-        detail: result.Message,
-        statusCode: result.Error switch
-        {
-            ResultError.Validation => StatusCodes.Status400BadRequest,
-            ResultError.Unauthorized => StatusCodes.Status401Unauthorized,
-            ResultError.NotFound => StatusCodes.Status404NotFound,
-            ResultError.Conflict => StatusCodes.Status409Conflict,
-            _ => StatusCodes.Status500InternalServerError,
-        });
 }

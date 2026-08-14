@@ -1,4 +1,5 @@
-using Dordam.Api.Extensions;
+﻿using Dordam.Api.Extensions;
+using Dordam.Api.Middleware;
 using Dordam.Api.Security;
 using Dordam.Application;
 using Dordam.Application.Common.Interfaces.Security;
@@ -29,6 +30,10 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// First in the pipeline: an unhandled exception anywhere below becomes a ProblemDetails response
+// with the stack trace logged rather than sent to the caller.
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -42,3 +47,4 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+

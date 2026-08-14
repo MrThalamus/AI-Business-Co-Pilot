@@ -497,6 +497,13 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<string>("ImageRefinementProvider")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("ImageWasRefined")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Platform")
                         .HasColumnType("integer");
 
