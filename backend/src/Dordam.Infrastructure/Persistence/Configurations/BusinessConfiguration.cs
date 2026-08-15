@@ -23,8 +23,17 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
         builder.Property(b => b.EncryptedPageAccessToken).HasMaxLength(2000);
         builder.Property(b => b.InstagramAccountId).HasMaxLength(128);
         builder.Property(b => b.WhatsAppPhoneNumberId).HasMaxLength(128);
+        builder.Property(b => b.FacebookUserId).HasMaxLength(64);
+
+        builder.Ignore(b => b.IsFacebookConnected);
 
         builder.HasIndex(b => b.Email).IsUnique();
-        builder.HasIndex(b => b.FacebookPageId);
+
+        // Unique among live connections only. This makes "one Page belongs to one business" a
+        // database invariant rather than a check the connect path has to remember to run, and the
+        // filter keeps disconnected rows (which all hold a null page id anyway) out of the way.
+        builder.HasIndex(b => b.FacebookPageId)
+            .IsUnique()
+            .HasFilter("\"PageTokenIsValid\" = true");
     }
 }

@@ -239,7 +239,8 @@ public class PostApprovalTests : IDisposable
 
     private sealed class FakeRefiner : IImageRefiner
     {
-        public Task<ImageRefinementResult> RefineAsync(string rawImageUrl, CancellationToken ct = default) =>
+        public Task<ImageRefinementResult> RefineAsync(
+            Guid businessId, string rawImageUrl, CancellationToken ct = default) =>
             Task.FromResult(new ImageRefinementResult(null, false, "none"));
     }
 

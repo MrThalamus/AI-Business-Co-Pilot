@@ -127,11 +127,57 @@ Authorization: Bearer {{token}}
 }
 
 ### ---------------------------------------------------------------------------------------------
-### 4. Marketing pipeline — photo in, approved post out
+### 4. Facebook connection
+###
+### Only the first and last requests here are runnable from this file. The middle of the flow is
+### a browser round trip through Facebook's consent dialog, and it is bound to the browser that
+### started it on purpose — a connect attempt begun here and finished elsewhere is refused.
+###
+### To try it properly: run the first request, open the returned authorizationUrl in a browser,
+### approve, and Facebook redirects to the callback. Then come back and list Pages.
+### ---------------------------------------------------------------------------------------------
+
+### 200 — the current connection. `connected` is false until a Page is chosen.
+GET {{host}}/api/integrations/facebook
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 with Meta:AppId and Meta:AppSecret configured — 503 without them.
+###
+### Returns the Facebook consent URL and sets the binding cookie. The cookie is the reason this
+### cannot be driven from a file: paste the URL into the same browser session that made this
+### call, or the callback will refuse it.
+###
+### 409 if a Page is already connected — add ?force=true to replace it deliberately.
+POST {{host}}/api/integrations/facebook/connect-url
+Authorization: Bearer {{token}}
+
+### 400 until the browser round trip above has completed, then 200 with the Pages to choose from.
+### Note the response carries no access token for any Page.
+GET {{host}}/api/integrations/facebook/pages
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — choose one. The Page is re-confirmed against Facebook before anything is stored, so a
+### Page id you do not administer gets 404 and a Page you cannot post to gets 400.
+POST {{host}}/api/integrations/facebook/pages/REPLACE_WITH_PAGE_ID/connect
+Authorization: Bearer {{token}}
+
+### 204 — abandon a half-finished connection, destroying the pending credential now rather than
+### letting it sit until it expires.
+POST {{host}}/api/integrations/facebook/cancel
+Authorization: Bearer {{token}}
+
+### 204 — disconnect.
+DELETE {{host}}/api/integrations/facebook
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 5. Marketing pipeline — photo in, approved post out
 ###
 ### The order is fixed and enforced by the service:
 ###   Draft --generate--> AwaitingApproval --approve--> Approved --publish--> Published
-### Nothing skips a step. See the refusals in section 5.
+### Nothing skips a step. See the refusals in section 8.
 ### ---------------------------------------------------------------------------------------------
 
 ### 201 — upload a raw product photo. `sample-product.png` sits beside this file.
@@ -170,10 +216,18 @@ Authorization: Bearer {{token}}
 GET {{host}}/api/posts/{{postId}}/image?variant=raw
 Authorization: Bearer {{token}}
 
-### 200 with a key configured — 503 without one.
+### 200 with Gemini:ApiKey configured — 503 without one.
+###
+### Captions run on Google Gemini's free tier (aistudio.google.com/apikey, no billing account
+### needed) rather than a paid API — set the key with
+### `dotnet user-secrets set "Gemini:ApiKey" "..."` in src/Dordam.Api.
+###
+### Image refinement (background removal via remove.bg's free trial, RemoveBg:ApiKey) runs in the
+### same step. It degrades quietly rather than blocking the caption — no key, or a spent trial
+### allowance, just means `imageWasRefined: false` on the response.
 ###
 ### The 503 ("The caption service is not available right now. The draft has been kept") is
-### correct behaviour on a machine with no Ai:ApiKey, not a failure. The draft survives.
+### correct behaviour on a machine with no Gemini key, not a failure. The draft survives.
 ###
 ### NOTE: without a working key the post stays in Draft, so approve/publish below cannot be
 ### reached — approve requires AwaitingApproval. See getting-started.md for the SQL one-liner
@@ -223,7 +277,56 @@ Accept: application/json
 Authorization: Bearer {{token}}
 
 ### ---------------------------------------------------------------------------------------------
-### 5. Refusals — the promises, not the features
+### 6. Style calibration — what makes a caption or a DM reply sound like this owner
+### ---------------------------------------------------------------------------------------------
+
+### 200 — a short fixed list, not stored anywhere.
+GET {{host}}/api/style-calibration/questions
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — calibratedAtUtc is null and sampleCount is 0 until the first submission.
+GET {{host}}/api/style-calibration/status
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — upserts one OwnerStyleSample per prompt. Re-running this replaces the previous answer to
+### the same question rather than accumulating both.
+POST {{host}}/api/style-calibration/answers
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "answers": [
+    { "prompt": "How do you usually greet a customer who messages you first?", "answer": "আসসালামু আলাইকুম! কী খবর?" },
+    { "prompt": "A customer asks \"is this available?\" — how do you answer?", "answer": "জি ভাই, স্টকে আছে।" },
+    { "prompt": "How do you tell a customer the price, in your own words?", "answer": "দাম ৳৫০০ টাকা, ডেলিভারি চার্জ আলাদা।" }
+  ]
+}
+
+### ---------------------------------------------------------------------------------------------
+### 7. Inbox — the unified DM view
+###
+### Always suggest-only in this build. The AI drafts and caches a reply; nothing sends except an
+### explicit call to `reply`, whether the thread is escalated or not — see InboxService.
+###
+### There is no request here that creates a conversation: a real one only exists once Messenger
+### delivers a webhook event, which needs a connected Page (section 4) with pages_messaging
+### granted. Section 9 below covers testing the webhook itself without a live Page.
+### ---------------------------------------------------------------------------------------------
+
+### 200 — empty until a Messenger conversation exists.
+GET {{host}}/api/inbox/conversations?page=1&pageSize=20
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 404 until a conversation with this id exists — there is nothing to seed one from this file.
+GET {{host}}/api/inbox/conversations/00000000-0000-0000-0000-000000000000
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 8. Refusals — the promises, not the features
 ###
 ### These are the requests that must FAIL. Each one corresponds to a commitment the product
 ### makes to its sellers, so a 200 here is a far worse bug than a 500 anywhere above.
@@ -268,7 +371,7 @@ Accept: application/json
 Authorization: Bearer {{token}}
 
 ### ---------------------------------------------------------------------------------------------
-### 6. Tenant isolation — the check that matters most
+### 9. Tenant isolation — the check that matters most
 ###
 ### A second business signs in and tries to touch the first one's data. Every attempt must come
 ### back 404, NOT 403: a 403 would confirm the id exists, which is itself a leak. The isolation
@@ -334,7 +437,7 @@ Accept: application/json
 Authorization: Bearer {{tokenB}}
 
 ### ---------------------------------------------------------------------------------------------
-### 7. Cleanup — optional, leaves the dev database as you found it
+### 10. Cleanup — optional, leaves the dev database as you found it
 ### ---------------------------------------------------------------------------------------------
 
 ### 204 — a post that is not Published can be deleted.
@@ -344,3 +447,15 @@ Authorization: Bearer {{token}}
 ### 204
 DELETE {{host}}/api/products/{{productId}}
 Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 11. The Meta webhook — cannot be driven from this file
+###
+### GET /api/webhooks/meta is Meta's own verification handshake (hub.mode/hub.verify_token/
+### hub.challenge) and POST /api/webhooks/meta requires a body signed with the app secret via
+### X-Hub-Signature-256 — an HMAC this file has no way to compute inline, the same limitation
+### the Facebook OAuth callback already has for a different reason (it needs a real browser).
+###
+### See "Testing the Meta webhook without a live Page" in docs/setup/getting-started.md for a
+### short PowerShell recipe that computes a real signature and posts a synthetic event.
+### ---------------------------------------------------------------------------------------------

@@ -4,10 +4,13 @@ using Dordam.Api.Security;
 using Dordam.Application;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
 const string FrontendCors = "frontend";
+const string OAuthCallbackLimiter = "oauth-callback";
+const string MetaWebhookLimiter = "meta-webhook";
 
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
@@ -25,7 +28,36 @@ builder.Services.AddCors(options =>
     options.AddPolicy(FrontendCors, policy => policy
         .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
         .AllowAnyHeader()
-        .AllowAnyMethod());
+        .AllowAnyMethod()
+
+        // Needed for the Facebook connect flow: the browser will not store the binding cookie the
+        // API sets unless the response allows credentials and the frontend calls with
+        // credentials: 'include'. Safe here only because the origins are an explicit list —
+        // AllowCredentials cannot be combined with AllowAnyOrigin.
+        .AllowCredentials());
+});
+
+// The OAuth callback is the only anonymous endpoint that has side effects and makes outbound
+// calls, so it gets its own budget.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddFixedWindowLimiter(OAuthCallbackLimiter, limiter =>
+    {
+        limiter.PermitLimit = 20;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+
+    // The Meta webhook is the other anonymous, side-effecting, outbound-calling endpoint — a
+    // real Page can legitimately burst several DMs at once, so this budget is more generous.
+    options.AddFixedWindowLimiter(MetaWebhookLimiter, limiter =>
+    {
+        limiter.PermitLimit = 120;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
 });
 
 var app = builder.Build();
@@ -42,6 +74,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors(FrontendCors);
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

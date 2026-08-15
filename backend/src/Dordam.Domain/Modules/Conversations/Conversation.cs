@@ -42,6 +42,20 @@ public class Conversation : BaseEntity, ITenantOwned
 
     public DateTimeOffset? LastMessageAtUtc { get; set; }
 
+    // --- cached AI draft ---
+    // A not-yet-sent suggestion lives here rather than as a Message row, because a Message
+    // represents something that already happened (SentAtUtc is not nullable). Always overwritten
+    // on regeneration, even when escalating, so the owner has a starting point to edit.
+
+    public string? SuggestedReply { get; set; }
+
+    public double? DraftConfidence { get; set; }
+
+    public DateTimeOffset? DraftGeneratedAtUtc { get; set; }
+
+    /// <summary>Which prompt version wrote it, for tuning later — mirrors CaptionPrompt.Version.</summary>
+    public string? DraftPromptVersion { get; set; }
+
     // --- navigation ---
 
     public ICollection<Message> Messages { get; set; } = [];

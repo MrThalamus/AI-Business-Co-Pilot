@@ -4,6 +4,7 @@ using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Marketing;
 using Dordam.Domain.Modules.Negotiations;
 using Dordam.Domain.Modules.Restock;
@@ -43,6 +44,9 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
 
     public DbSet<ProductEngagementStat> ProductEngagementStats => Set<ProductEngagementStat>();
 
+    public DbSet<FacebookConnectHandshake> FacebookConnectHandshakes =>
+        Set<FacebookConnectHandshake>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(DordamDbContext).Assembly);
@@ -60,6 +64,12 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
         modelBuilder.Entity<InquiryContact>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<RestockNotification>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<ProductEngagementStat>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
+
+        // FacebookConnectHandshake is missing from that list deliberately, and it is the one
+        // omission that looks like a mistake. It has a BusinessId, but it is written and read by
+        // the OAuth callback, which arrives from a browser redirect with no token and therefore no
+        // tenant. A filter here would make every callback silently match nothing. Every query
+        // against it carries its own explicit BusinessId predicate instead.
 
         base.OnModelCreating(modelBuilder);
     }

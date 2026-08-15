@@ -197,7 +197,7 @@ public class PostService(
             return Result<PostResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
         }
 
-        var refinement = await imageRefiner.RefineAsync(post.RawImageUrl, ct);
+        var refinement = await imageRefiner.RefineAsync(businessId, post.RawImageUrl, ct);
 
         post.RefinedImageUrl = refinement.RefinedImageUrl;
         post.ImageWasRefined = refinement.WasRefined;

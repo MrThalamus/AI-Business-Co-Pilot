@@ -16,6 +16,8 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
         builder.Property(c => c.CustomerExternalId).HasMaxLength(128).IsRequired();
         builder.Property(c => c.CustomerName).HasMaxLength(200);
         builder.Property(c => c.EscalationReason).HasMaxLength(500);
+        builder.Property(c => c.SuggestedReply).HasMaxLength(4000);
+        builder.Property(c => c.DraftPromptVersion).HasMaxLength(32);
 
         builder.HasOne(c => c.Business)
             .WithMany(b => b.Conversations)

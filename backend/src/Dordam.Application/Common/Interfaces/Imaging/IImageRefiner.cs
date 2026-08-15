@@ -7,7 +7,15 @@ namespace Dordam.Application.Common.Interfaces.Imaging;
 /// </summary>
 public interface IImageRefiner
 {
-    Task<ImageRefinementResult> RefineAsync(string rawImageUrl, CancellationToken ct = default);
+    /// <param name="businessId">
+    /// Where the refined variant gets stored — a provider that does real work needs to write a
+    /// new file under the seller's own folder, the same as the raw upload.
+    /// </param>
+    /// <param name="rawImageUrl">The photo as the owner uploaded it.</param>
+    Task<ImageRefinementResult> RefineAsync(
+        Guid businessId,
+        string rawImageUrl,
+        CancellationToken ct = default);
 }
 
 /// <param name="RefinedImageUrl">Where the cleaned-up image landed, or null when nothing was done.</param>

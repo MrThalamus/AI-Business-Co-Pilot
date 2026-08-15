@@ -2,6 +2,7 @@ using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Marketing;
 using Dordam.Domain.Modules.Negotiations;
 using Dordam.Domain.Modules.Restock;
@@ -36,6 +37,12 @@ public interface IDordamDbContext
     DbSet<RestockNotification> RestockNotifications { get; }
 
     DbSet<ProductEngagementStat> ProductEngagementStats { get; }
+
+    /// <summary>
+    /// In-progress Page connections. Unfiltered, because the OAuth callback runs with no tenant —
+    /// see the note in <c>DordamDbContext.OnModelCreating</c>.
+    /// </summary>
+    DbSet<FacebookConnectHandshake> FacebookConnectHandshakes { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

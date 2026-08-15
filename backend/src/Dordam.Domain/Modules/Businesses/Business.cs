@@ -37,10 +37,20 @@ public class Business : BaseEntity
 
     public string? EncryptedPageAccessToken { get; set; }
 
+    /// <summary>
+    /// Null is the normal case: a Page token derived from a long-lived user token does not expire.
+    /// Do not populate this with a guessed date — <see cref="PageTokenIsValid"/> is the real
+    /// signal, and a synthetic expiry would force reconnects nobody needs.
+    /// </summary>
     public DateTimeOffset? PageTokenExpiresAtUtc { get; set; }
 
     /// <summary>Flipped false when the Graph API rejects the token, which prompts a reconnect.</summary>
     public bool PageTokenIsValid { get; set; }
+
+    /// <summary>Which Facebook account connected the Page, for detecting an account switch.</summary>
+    public string? FacebookUserId { get; set; }
+
+    public DateTimeOffset? PageConnectedAtUtc { get; set; }
 
     public string? InstagramAccountId { get; set; }
 
@@ -66,4 +76,11 @@ public class Business : BaseEntity
     public ICollection<Conversation> Conversations { get; set; } = [];
 
     public ICollection<OwnerStyleSample> StyleSamples { get; set; } = [];
+
+    /// <summary>
+    /// One definition of "connected", so the profile response and the integration status endpoint
+    /// cannot drift apart and tell the owner two different things.
+    /// </summary>
+    public bool IsFacebookConnected =>
+        FacebookPageId is not null && EncryptedPageAccessToken is not null && PageTokenIsValid;
 }

@@ -33,6 +33,17 @@ public class GraphPagePublisher(
         form.Add(new StringContent("true"), "published");
         form.Add(new StringContent(request.PageAccessToken), "access_token");
 
+        // Proves the call comes from this app and not just from whoever holds the token. Meta only
+        // enforces it when "Require app secret" is enabled in the dashboard, so without this the
+        // day someone flips that switch is the day publishing stops.
+        if (_options.RequireAppSecretProof)
+        {
+            form.Add(
+                new StringContent(
+                    GraphAppSecretProof.For(request.PageAccessToken, _options.AppSecret)),
+                "appsecret_proof");
+        }
+
         try
         {
             using var response = await http.PostAsync(url, form, ct);
@@ -52,7 +63,7 @@ public class GraphPagePublisher(
                 return new PublishResult(true, postId, null, false);
             }
 
-            var (message, tokenRejected) = ReadGraphError(body);
+            var (message, tokenRejected) = GraphError.Read(body, "Facebook rejected the post.");
 
             logger.LogWarning(
                 "Graph API rejected a publish for page {PageId}: {Status} {Message}",
@@ -70,35 +81,4 @@ public class GraphPagePublisher(
         }
     }
 
-    /// <summary>
-    /// Graph reports an expired or revoked token as error code 190 (subcodes distinguish the
-    /// reason). That case is separated out so the owner is prompted to reconnect rather than
-    /// shown a generic failure.
-    /// </summary>
-    private static (string Message, bool TokenRejected) ReadGraphError(string body)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(body);
-
-            if (!document.RootElement.TryGetProperty("error", out var error))
-            {
-                return ("Facebook rejected the post.", false);
-            }
-
-            var message = error.TryGetProperty("message", out var m)
-                ? m.GetString() ?? "Facebook rejected the post."
-                : "Facebook rejected the post.";
-
-            var code = error.TryGetProperty("code", out var c) && c.TryGetInt32(out var value)
-                ? value
-                : 0;
-
-            return (message, code == 190);
-        }
-        catch (JsonException)
-        {
-            return ("Facebook returned an unreadable error.", false);
-        }
-    }
 }

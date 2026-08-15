@@ -9,11 +9,15 @@ using Dordam.Infrastructure.Configuration;
 using Dordam.Infrastructure.Identity.Jwt;
 using Dordam.Infrastructure.Identity.Passwords;
 using Dordam.Infrastructure.Imaging.Providers;
+using Dordam.Infrastructure.Integrations.Meta.Graph.Messenger;
+using Dordam.Infrastructure.Integrations.Meta.Graph.Pages;
 using Dordam.Infrastructure.Integrations.Meta.Graph.Posts;
+using Dordam.Infrastructure.Integrations.Meta.OAuth;
 using Dordam.Infrastructure.Persistence;
 using Dordam.Infrastructure.Persistence.Interceptors;
 using Dordam.Infrastructure.Security.TokenProtection;
 using Dordam.Infrastructure.Storage.Providers;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +36,8 @@ public static class DependencyInjection
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.Configure<RemoveBgOptions>(configuration.GetSection(RemoveBgOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.Configure<MetaOptions>(configuration.GetSection(MetaOptions.SectionName));
 
@@ -56,16 +62,46 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
 
         // Page access tokens are encrypted at rest with the app's Data Protection key ring.
-        services.AddDataProtection();
+        //
+        // Both calls below matter more than they look:
+        //
+        // SetApplicationName pins the key discriminator, which otherwise derives from the content
+        // root path. Dordam.Api and Dordam.Jobs have different content roots, so without this the
+        // background worker cannot decrypt a token the API wrote. Changing it later invalidates
+        // every stored token, so it has to be right before the first one exists.
+        //
+        // PersistKeysToFileSystem stops the key ring being ephemeral. With no writable profile
+        // directory — any Linux container — the default repository is in-memory, so every restart
+        // silently makes every stored Page token undecryptable and every seller has to reconnect.
+        // The failure is graceful, which is exactly why it would go unnoticed.
+        services.AddDataProtection()
+            .SetApplicationName("Dordam")
+            .PersistKeysToFileSystem(ResolveKeyRingDirectory(configuration));
+
         services.AddSingleton<ITokenProtector, DataProtectionTokenProtector>();
+
+        // A separate purpose from the page-token protector, so a stored token can never be
+        // replayed as an OAuth state or the other way round.
+        services.AddSingleton<IOAuthStateProtector, DataProtectionOAuthStateProtector>();
 
         services.AddSingleton<IFileStorage, LocalFileStorage>();
 
-        // No image provider is configured yet — this one reports that it skipped the work rather
-        // than pretending the photo was processed. Swap it when a provider is chosen.
-        services.AddSingleton<IImageRefiner, PassThroughImageRefiner>();
+        // remove.bg's free trial — no image provider budget, so this degrades to the same honest
+        // "skipped" result as PassThroughImageRefiner (still registered, unused) whenever the key
+        // is missing or the trial's call allowance runs out.
+        services.AddHttpClient<IImageRefiner, RemoveBgImageRefiner>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
 
-        services.AddSingleton<ICaptionGenerator, ClaudeCaptionGenerator>();
+        // Gemini rather than Claude: this deployment has no paid Anthropic key, and Gemini's free
+        // tier (aistudio.google.com/apikey, no billing account) covers the same job. Both
+        // implementations sit behind ICaptionGenerator — ClaudeCaptionGenerator is left in place,
+        // unregistered, for when a paid key is available; swapping back is a one-line change here.
+        services.AddHttpClient<ICaptionGenerator, GeminiCaptionGenerator>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
+        // Same free-tier reasoning as captions — a DM reply is not a heavier task.
+        services.AddHttpClient<IReplyDrafter, GeminiReplyDrafter>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
 
         services.AddHttpClient<IPagePublisher, GraphPagePublisher>(client =>
         {
@@ -73,6 +109,34 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromMinutes(2);
         });
 
+        services.AddSingleton<IFacebookConnectSettings, FacebookConnectSettings>();
+
+        // The OAuth and Pages calls are small JSON round trips, not uploads.
+        services.AddHttpClient<IFacebookOAuthClient, FacebookOAuthClient>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
+        services.AddHttpClient<IPageDirectory, GraphPageDirectory>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
+        services.AddHttpClient<IMessengerClient, GraphMessengerClient>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
         return services;
+    }
+
+    /// <summary>
+    /// Where the Data Protection key ring lives. Deliberately not the database: keys sitting in
+    /// the same store as the ciphertext they protect means one dump yields both, and
+    /// encryption-at-rest stops meaning anything against the likeliest breach.
+    /// </summary>
+    private static DirectoryInfo ResolveKeyRingDirectory(IConfiguration configuration)
+    {
+        var configured = configuration["DataProtection:KeyRingPath"];
+
+        var path = string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(AppContext.BaseDirectory, "keys")
+            : configured;
+
+        return Directory.CreateDirectory(path);
     }
 }

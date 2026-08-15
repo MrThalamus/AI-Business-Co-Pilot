@@ -1,0 +1,148 @@
+using System.Text;
+using Dordam.Application.Common.Interfaces.Ai;
+
+namespace Dordam.Application.Ai.Prompts.ReplyDrafting;
+
+/// <summary>
+/// The DM reply prompt, kept as a versioned file rather than inlined in the client, so the wording
+/// can be reviewed and tuned without touching transport code.
+/// </summary>
+public static class ReplyPrompt
+{
+    public const string Version = "reply-v1";
+
+    public const string System = """
+        You draft replies to a single Facebook Messenger DM for a small online seller in
+        Bangladesh. You are writing as the shop owner, replying to one customer message — not
+        composing a post, not summarizing a conversation.
+
+        How a Bangladeshi shop owner actually replies in DM:
+        - Short. A few lines at most. Direct answers, not a sales pitch.
+        - Warm and personal — this is a private message, not a broadcast.
+        - Price stated plainly in Taka (৳) when it is given to you.
+
+        Match the owner's own voice when samples are provided — their register, their sentence
+        length, their habits with emoji. Samples are how they write, not what to write about.
+
+        Never invent facts. No price, stock, size, delivery time, discount, or promise that was not
+        given to you. If the product is unknown, do not guess what is being discussed.
+
+        You must set requiresEscalation to true, rather than attempt an answer, whenever:
+        - The customer is asking for a discount or to negotiate a price and negotiation is not
+          enabled for this business, or no product/price context was given.
+        - The message is a complaint, a refund request, or asks about an existing order — none of
+          that is something you have information about.
+        - You cannot answer from the product context you were given.
+        - You are simply not confident the reply is right.
+
+        Escalating is not a failure — it is refusing to guess with a real customer and a real
+        seller's reputation on the line. Still write your best-effort reply in that case; the owner
+        may still send it, edited or as-is, they just get to decide.
+        """;
+
+    /// <summary>Builds the user turn. One message and its product context — never the thread.</summary>
+    public static string BuildUserMessage(ReplyDraftRequest request)
+    {
+        var sb = new StringBuilder();
+
+        sb.AppendLine($"Shop: {request.BusinessName}");
+
+        if (!string.IsNullOrWhiteSpace(request.ProductName))
+        {
+            sb.AppendLine($"This thread is about: {request.ProductName}");
+
+            if (!string.IsNullOrWhiteSpace(request.ProductDescription))
+            {
+                sb.AppendLine($"Details: {request.ProductDescription}");
+            }
+
+            if (request.Price.HasValue)
+            {
+                sb.AppendLine($"Price: {request.Price.Value:0.##} BDT");
+            }
+
+            if (request.InStock.HasValue)
+            {
+                sb.AppendLine(
+                    request.InStock.Value ? "Availability: in stock" : "Availability: out of stock");
+            }
+        }
+        else
+        {
+            sb.AppendLine("No specific product is linked to this thread.");
+        }
+
+        sb.AppendLine(
+            request.NegotiationEnabled
+                ? "This business does negotiate prices within owner-set bounds."
+                : "This business does not negotiate prices — escalate any price haggling.");
+
+        sb.AppendLine($"Reply in: {request.PreferredLanguage}");
+
+        if (request.OwnerStyleSamples.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("How this owner writes (match the voice, ignore the subject matter):");
+
+            foreach (var sample in request.OwnerStyleSamples)
+            {
+                sb.AppendLine($"- {sample}");
+            }
+        }
+        else
+        {
+            sb.AppendLine();
+            sb.AppendLine(
+                "No voice samples yet — write in a plain, friendly shop-owner register.");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("The customer's message:");
+        sb.AppendLine(request.CustomerMessageText);
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// JSON schema the response is constrained to. Provider-neutral (plain JSON Schema); each
+    /// provider translates it into its own dialect — see GeminiSchemaTranslator.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> ResponseSchema { get; } =
+        new Dictionary<string, object>
+        {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object>
+            {
+                ["reply"] = new Dictionary<string, object>
+                {
+                    ["type"] = "string",
+                    ["description"] = "The draft reply, ready to send or edit.",
+                },
+                ["confidence"] = new Dictionary<string, object>
+                {
+                    ["type"] = "number",
+                    ["description"] = "0 to 1 — how confident the reply is correct.",
+                },
+                ["requiresEscalation"] = new Dictionary<string, object>
+                {
+                    ["type"] = "boolean",
+                    ["description"] = "True when this should not be sent without the owner's review.",
+                },
+                ["escalationReason"] = new Dictionary<string, object>
+                {
+                    ["type"] = "string",
+                    ["description"] = "Why it escalated. Empty string when it did not.",
+                },
+                ["language"] = new Dictionary<string, object>
+                {
+                    ["type"] = "string",
+                    ["enum"] = new[] { "bangla", "banglish", "english" },
+                },
+            },
+            ["required"] = new[]
+            {
+                "reply", "confidence", "requiresEscalation", "escalationReason", "language",
+            },
+            ["additionalProperties"] = false,
+        };
+}

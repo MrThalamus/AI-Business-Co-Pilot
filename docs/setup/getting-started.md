@@ -1,8 +1,9 @@
 # Getting started
 
 What is here: five projects, eleven domain entities mapped through `DordamDbContext`, JWT +
-Swagger auth wiring, and three working feature areas — auth (register/login/me), products with
-negotiation bounds, and the marketing pipeline (photo → caption → approval → publish).
+Swagger auth wiring, and four working feature areas — auth (register/login/me), products with
+negotiation bounds, the marketing pipeline (photo → caption → approval → publish), and the
+Messenger inbox (webhook receipt → AI draft → owner-approved send).
 
 If you only want to know whether it works, skip to [Verifying it works](#verifying-it-works).
 
@@ -81,7 +82,7 @@ dotnet build
 dotnet test
 ```
 
-Expect **0 warnings, 0 errors**, then **30 passed, 0 failed**. `Directory.Build.props` sets
+Expect **0 warnings, 0 errors**, then **123 passed, 0 failed**. `Directory.Build.props` sets
 `EnforceCodeStyleInBuild`, so style violations fail the build rather than accumulating.
 
 `dotnet test` also prints this, which looks alarming and is not:
@@ -145,10 +146,71 @@ Both are expected on a clean machine. Neither is a fault:
 
 | Request | Result | Why |
 | --- | --- | --- |
-| `POST /api/posts/{id}/generate` | **503** | No `Ai:ApiKey` configured. The draft is kept and the message says so — a caption provider being down is an operational state, not a lost upload. |
-| `POST /api/posts/{id}/publish` | **400** "No Facebook Page is connected" | The Meta OAuth connect flow does not exist yet, so `Business.FacebookPageId` cannot be populated through any route. |
+| `POST /api/posts/{id}/generate` | **503** | No `Gemini:ApiKey` configured. The draft is kept and the message says so — a caption provider being down is an operational state, not a lost upload. |
+| `POST /api/integrations/facebook/connect-url` | **503** | No `Meta:AppId` / `Meta:AppSecret` configured. |
+| `POST /api/posts/{id}/publish` | **400** "No Facebook Page is connected" | Follows from the above — no app credentials means no Page can be connected. |
+| `GET /api/inbox/conversations` | **200, empty** | Conversations only exist once Messenger delivers a webhook event, which needs a connected Page with `pages_messaging` granted. |
 
-To set a key: `dotnet user-secrets set "Ai:ApiKey" "sk-ant-..."` in `src/Dordam.Api`.
+**If a Page was connected before this session**, `pages_messaging` was just added to the scope
+list — reconnect (`POST /api/integrations/facebook/connect-url?force=true`) to re-consent with it,
+or `POST /api/inbox/conversations/{id}/reply` will fail even though everything else still works.
+
+### Caption generation runs on Gemini's free tier
+
+There is no paid Anthropic key on this project, so captions go through Google Gemini instead of
+Claude — same prompt file, same schema-constrained response, same contract
+(`ICaptionGenerator`), different provider behind it.
+
+1. Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) — a Google
+   account is enough, no billing account or card required.
+2. `dotnet user-secrets set "Gemini:ApiKey" "..."` in `src/Dordam.Api`.
+
+`ClaudeCaptionGenerator` still exists and still works, just unregistered — if a paid Anthropic key
+becomes available later, swapping the active provider back is a one-line change in
+`Dordam.Infrastructure/DependencyInjection.cs`.
+
+### Image refinement runs on remove.bg's free trial
+
+Background removal now does real work — `RemoveBgImageRefiner` calls remove.bg's API — but the
+free trial has a small, fixed call allowance rather than a recurring monthly quota, so treat it
+as demo-day fuel, not something to burn through in every test run.
+
+1. Get a free-trial key at [remove.bg/api](https://www.remove.bg/api) — no card required to sign up.
+2. `dotnet user-secrets set "RemoveBg:ApiKey" "..."` in `src/Dordam.Api`.
+
+Without a key, or once the trial allowance runs out, `POST /api/posts/{id}/generate` still
+succeeds — `post.imageWasRefined` comes back `false` and the caption still generates. A failed or
+missing image provider degrades gracefully rather than blocking the caption, the same as it always
+has with `PassThroughImageRefiner` (still in the codebase, unregistered, as the fallback shape).
+
+### Testing the Facebook connection without a Meta app
+
+Both Facebook hosts are configuration, so the whole connect-and-publish flow can be exercised
+against a stub:
+
+```
+dotnet user-secrets set "Meta:AppId" "fake-app-id"
+dotnet user-secrets set "Meta:AppSecret" "fake-app-secret-value"
+dotnet user-secrets set "Meta:GraphBaseUrl" "http://localhost:5999"
+dotnet user-secrets set "Meta:DialogBaseUrl" "http://localhost:5999"
+```
+
+Point those at a small web app serving `/{version}/dialog/oauth` (an Approve and a Deny link back
+to the redirect URI), `/{version}/oauth/access_token`, `/{version}/me`, `/{version}/me/permissions`,
+`/{version}/me/accounts` and `/{version}/{pageId}/photos`. That is enough to drive a post all the
+way to "published".
+
+**Remember to remove those four secrets afterwards** — left in place they point a real deployment
+at a host that is not Facebook.
+
+This is worth doing rather than trusting unit tests, because it is the only way to check the parts
+that are not C#: whether the browser actually stores and returns the binding cookie across the
+redirect, and whether `SameSite=Lax` survives the cross-site navigation. Neither involves Facebook,
+and both are where this kind of flow usually breaks.
+
+Note the binding cookie changes shape by scheme. Over HTTPS it is `__Host-dordam_fbconnect` with
+`Secure`; over the plain-HTTP dev profile it is `dordam_fbconnect` without, because a `Secure`
+cookie received over HTTP is never stored and the flow would fail every time with "expired".
 
 Without a key the post stays in `Draft`, and approval requires `AwaitingApproval` — so the
 approve and publish steps in the `.http` file are unreachable. To exercise the approval gate
@@ -163,6 +225,55 @@ where "Id" = (select "Id" from posts order by "CreatedAtUtc" desc limit 1);
 
 This is the one place where hand-editing state is reasonable — it stands in for a successful AI
 call, and the gate being tested sits after that point in the pipeline.
+
+### Style calibration feeds both captions and DM drafts
+
+Neither caption generation nor DM reply drafting has anything of the owner's own voice to work
+from until this runs once — `POST /api/style-calibration/answers` with a few short answers
+(`GET /api/style-calibration/questions` for the list). Both `PostService` and `InboxService` pull
+the 5 most recent `OwnerStyleSample` rows regardless of source, so this is a five-minute step, not
+a blocker — everything works without it, just in a more generic register.
+
+### Testing the Meta webhook without a live Page
+
+The webhook POST needs a body signed with the app secret via `X-Hub-Signature-256` — there is no
+way to produce that from a static `.http` file. A short script proves the same thing the fake
+Facebook stub proved for the OAuth flow: that a synthetic, correctly-signed delivery reaches the
+inbox exactly the way a real one would.
+
+```powershell
+$secret = "whatever-you-set-as-Meta:AppSecret"
+$pageId = "whatever-your-connected-business's-FacebookPageId-is"
+
+$body = @{
+  object = "page"
+  entry = @(@{
+    id = $pageId
+    messaging = @(@{
+      sender = @{ id = "test-customer-psid" }
+      recipient = @{ id = $pageId }
+      timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+      message = @{ mid = "test-mid-$(Get-Random)"; text = "Is this available?" }
+    })
+  })
+} | ConvertTo-Json -Depth 10 -Compress
+
+$hmac = New-Object System.Security.Cryptography.HMACSHA256([System.Text.Encoding]::UTF8.GetBytes($secret))
+$hash = $hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($body))
+$signature = "sha256=" + ([System.BitConverter]::ToString($hash).Replace("-", "").ToLower())
+
+Invoke-RestMethod -Uri "http://localhost:5112/api/webhooks/meta" -Method Post `
+  -Body $body -ContentType "application/json" -Headers @{ "X-Hub-Signature-256" = $signature }
+```
+
+A `Business` row with a matching `FacebookPageId` has to exist first (the connect flow in section
+4 of the `.http` file, or set it directly for a quick local check). Expect a new row in
+`conversations`, an inbound row in `messages`, and — with a `Gemini:ApiKey` configured — a cached
+draft on the conversation, all without touching a real Messenger account.
+
+**Genuinely unverifiable without one**: Meta actually delivering a live event to a public HTTPS
+callback URL, `pages_messaging` actually being granted through a real consent dialog, and a real
+Send API call reaching a real customer. No Facebook Page is connected at all as of this session.
 
 ### What none of this covers
 

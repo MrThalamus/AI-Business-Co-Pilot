@@ -16,6 +16,7 @@ public class PassThroughImageRefiner(ILogger<PassThroughImageRefiner> logger) : 
     public const string ProviderName = "none";
 
     public Task<ImageRefinementResult> RefineAsync(
+        Guid businessId,
         string rawImageUrl,
         CancellationToken ct = default)
     {

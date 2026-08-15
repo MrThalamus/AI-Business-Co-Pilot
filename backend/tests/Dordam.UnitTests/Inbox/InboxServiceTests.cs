@@ -1,0 +1,402 @@
+using Dordam.Application.Ai.Contracts;
+using Dordam.Application.Common.Interfaces.Ai;
+using Dordam.Application.Common.Interfaces.Meta;
+using Dordam.Application.Common.Interfaces.Security;
+using Dordam.Application.Common.Models;
+using Dordam.Application.Modules.Inbox.Dtos;
+using Dordam.Application.Modules.Inbox.Services;
+using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Businesses;
+using Dordam.Domain.Modules.Conversations;
+using Dordam.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Dordam.UnitTests.Inbox;
+
+/// <summary>
+/// InboxService, run against an in-memory SQLite DbContext so the real tenant filters and status
+/// transitions are exercised rather than mocked — the same technique PostApprovalTests and
+/// FacebookConnectTests already use. The two things this pins down: a conversation only ever
+/// reaches a real customer through an explicit SendReplyAsync call, and one business can never
+/// see or act on another's threads.
+/// </summary>
+public class InboxServiceTests : IDisposable
+{
+    private static readonly Guid BusinessA = Guid.CreateVersion7();
+    private static readonly Guid BusinessB = Guid.CreateVersion7();
+
+    private readonly Microsoft.Data.Sqlite.SqliteConnection _connection;
+    private readonly DbContextOptions<DordamDbContext> _options;
+
+    // Used for setup/seeding and for assertions, which is why it is fixed to BusinessA — every
+    // seed helper takes an explicit businessId and Add() is not filtered, so which tenant this
+    // instance itself carries only matters for the direct read-back assertions, which all target
+    // BusinessA data.
+    private readonly DordamDbContext _db;
+
+    private readonly FakeDrafter _drafter = new();
+    private readonly FakeMessenger _messenger = new();
+
+    public InboxServiceTests()
+    {
+        _connection = new Microsoft.Data.Sqlite.SqliteConnection("DataSource=:memory:");
+        _connection.Open();
+
+        _options = new DbContextOptionsBuilder<DordamDbContext>()
+            .UseSqlite(_connection)
+            .Options;
+
+        _db = new DordamDbContext(_options, new FixedTenant(BusinessA));
+        _db.Database.EnsureCreated();
+
+        _db.Businesses.AddRange(
+            new Business
+            {
+                Id = BusinessA,
+                Email = "a@shop.com.bd",
+                PasswordHash = "x",
+                OwnerName = "Owner A",
+                BusinessName = "Shop A",
+                FacebookPageId = "page-a",
+                EncryptedPageAccessToken = "enc:page-token-a",
+                PageTokenIsValid = true,
+            },
+            new Business
+            {
+                Id = BusinessB,
+                Email = "b@shop.com.bd",
+                PasswordHash = "x",
+                OwnerName = "Owner B",
+                BusinessName = "Shop B",
+            });
+
+        _db.SaveChanges();
+    }
+
+    /// <summary>
+    /// A fresh DbContext per call, matching the acting tenant. DordamDbContext's global query
+    /// filter closes over the ITenantProvider passed at construction — it is not re-evaluated per
+    /// call — so reusing one context across "acting as business A" and "acting as business B"
+    /// would silently keep filtering as whichever tenant built it, the same as a real request
+    /// scope gets its own DbContext instance built from that request's own resolved tenant.
+    /// </summary>
+    private InboxService CreateService(Guid? tenantId)
+    {
+        var db = new DordamDbContext(_options, new FixedTenant(tenantId));
+
+        return new InboxService(db, new FixedTenant(tenantId), _drafter, _messenger, new FakeTokenProtector());
+    }
+
+    private async Task<Guid> SeedConversationWithInboundMessageAsync(
+        Guid businessId, string text = "Is this available?")
+    {
+        var conversation = new Conversation
+        {
+            BusinessId = businessId,
+            Platform = SocialPlatform.Facebook,
+            ExternalThreadId = "psid-1",
+            CustomerExternalId = "psid-1",
+            Status = ConversationStatus.Open,
+        };
+
+        _db.Conversations.Add(conversation);
+
+        _db.Messages.Add(new Message
+        {
+            BusinessId = businessId,
+            Conversation = conversation,
+            Direction = MessageDirection.Inbound,
+            Author = MessageAuthor.Customer,
+            Text = text,
+            SentAtUtc = DateTimeOffset.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+
+        return conversation.Id;
+    }
+
+    // --- draft generation ----------------------------------------------------------------
+
+    [Fact]
+    public async Task Generating_a_draft_caches_the_reply_and_confidence()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes, it's in stock!",
+            Confidence = 0.9,
+            RequiresEscalation = false,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Yes, it's in stock!", result.Value!.SuggestedReply);
+        Assert.Equal(0.9, result.Value.DraftConfidence);
+        Assert.NotNull(result.Value.DraftGeneratedAtUtc);
+        Assert.False(result.Value.RequiresOwnerAttention);
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value.Status);
+    }
+
+    [Fact]
+    public async Task An_explicit_escalation_flag_sets_owner_attention_and_status()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "I want a refund");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "I'll have the owner look into this.",
+            Confidence = 0.95,
+            RequiresEscalation = true,
+            EscalationReason = "Refund request.",
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.Value!.RequiresOwnerAttention);
+        Assert.Equal("Refund request.", result.Value.EscalationReason);
+        Assert.Equal(ConversationStatus.Escalated, result.Value.Status);
+    }
+
+    [Fact]
+    public async Task Low_confidence_escalates_even_when_the_model_did_not_ask_for_it()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Maybe...",
+            Confidence = 0.2,
+            RequiresEscalation = false,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.Value!.RequiresOwnerAttention);
+        Assert.Equal(ConversationStatus.Escalated, result.Value.Status);
+    }
+
+    [Fact]
+    public async Task A_drafting_failure_leaves_the_previous_draft_intact()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult { Reply = "First draft.", Confidence = 0.9 };
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        _drafter.ThrowOnNextCall = true;
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.Unavailable, result.Error);
+
+        // AsNoTracking: _db already tracks this row from seeding, and EF's identity map would
+        // otherwise hand back that stale in-memory instance instead of re-reading what a separate
+        // DbContext (the one CreateService built) actually committed.
+        var stored = await _db.Conversations.AsNoTracking().FirstAsync(c => c.Id == id);
+        Assert.Equal("First draft.", stored.SuggestedReply);
+    }
+
+    [Fact]
+    public async Task Drafting_without_any_inbound_message_is_refused()
+    {
+        var conversation = new Conversation
+        {
+            BusinessId = BusinessA,
+            Platform = SocialPlatform.Facebook,
+            ExternalThreadId = "psid-empty",
+            CustomerExternalId = "psid-empty",
+            Status = ConversationStatus.Open,
+        };
+
+        _db.Conversations.Add(conversation);
+        await _db.SaveChangesAsync();
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(conversation.Id);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.Validation, result.Error);
+    }
+
+    // --- sending -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Sending_creates_an_outbound_owner_approved_message_and_reopens_the_thread()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _messenger.NextResult = new SendMessageResult(true, "mid.1", null, false);
+
+        var result = await CreateService(BusinessA)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Yes, available!" });
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value!.RequiresOwnerAttention);
+        Assert.Equal(ConversationStatus.Open, result.Value.Status);
+
+        var sent = await _db.Messages.FirstAsync(
+            m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
+
+        Assert.Equal(MessageAuthor.Owner, sent.Author);
+        Assert.True(sent.OwnerApproved);
+        Assert.Equal("mid.1", sent.ExternalMessageId);
+    }
+
+    [Fact]
+    public async Task Sending_the_exact_cached_draft_is_recorded_as_ai_generated()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult { Reply = "Yes, in stock!", Confidence = 0.9 };
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        _messenger.NextResult = new SendMessageResult(true, "mid.2", null, false);
+        await CreateService(BusinessA)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Yes, in stock!" });
+
+        var sent = await _db.Messages.FirstAsync(
+            m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
+
+        Assert.True(sent.IsAiGenerated);
+    }
+
+    [Fact]
+    public async Task Sending_edited_text_is_not_recorded_as_ai_generated()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult { Reply = "Yes, in stock!", Confidence = 0.9 };
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        _messenger.NextResult = new SendMessageResult(true, "mid.3", null, false);
+        await CreateService(BusinessA)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Yes it is, and free delivery too!" });
+
+        var sent = await _db.Messages.FirstAsync(
+            m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
+
+        Assert.False(sent.IsAiGenerated);
+    }
+
+    [Fact]
+    public async Task Sending_to_an_escalated_conversation_is_not_blocked()
+    {
+        // The owner replying to their own flagged thread must never be refused — suggest-only
+        // already guarantees the AI itself never sends autonomously.
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "I want a refund");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "placeholder", Confidence = 0.9, RequiresEscalation = true,
+        };
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(
+            ConversationStatus.Escalated,
+            (await _db.Conversations.AsNoTracking().FirstAsync(c => c.Id == id)).Status);
+
+        _messenger.NextResult = new SendMessageResult(true, "mid.4", null, false);
+        var result = await CreateService(BusinessA)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "I'll sort out your refund personally." });
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task A_rejected_token_flips_page_token_is_valid_and_fails_the_send()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _messenger.NextResult = new SendMessageResult(false, null, "Token expired", true);
+
+        var result = await CreateService(BusinessA)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Hello" });
+
+        Assert.False(result.IsSuccess);
+
+        var business = await _db.Businesses.AsNoTracking().FirstAsync(b => b.Id == BusinessA);
+        Assert.False(business.PageTokenIsValid);
+    }
+
+    [Fact]
+    public async Task Sending_without_a_connected_page_is_refused()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessB);
+
+        var result = await CreateService(BusinessB)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Hello" });
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.Validation, result.Error);
+    }
+
+    // --- tenant isolation ------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_business_cannot_read_or_act_on_another_businesss_conversation()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+
+        var getResult = await CreateService(BusinessB).GetAsync(id);
+        Assert.False(getResult.IsSuccess);
+        Assert.Equal(ResultError.NotFound, getResult.Error);
+
+        var draftResult = await CreateService(BusinessB).GenerateDraftAsync(id);
+        Assert.False(draftResult.IsSuccess);
+        Assert.Equal(ResultError.NotFound, draftResult.Error);
+
+        var sendResult = await CreateService(BusinessB)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Hello" });
+        Assert.False(sendResult.IsSuccess);
+        Assert.Equal(ResultError.NotFound, sendResult.Error);
+
+        var listResult = await CreateService(BusinessB).ListAsync(1, 20, null, null);
+        Assert.True(listResult.IsSuccess);
+        Assert.Empty(listResult.Value!.Items);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _connection.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    // --- test doubles ------------------------------------------------------------------------
+
+    private sealed class FixedTenant(Guid? businessId) : ITenantProvider
+    {
+        public Guid? BusinessId { get; } = businessId;
+    }
+
+    private sealed class FakeTokenProtector : ITokenProtector
+    {
+        public string Protect(string plaintext) => $"enc:{plaintext}";
+
+        public string? Unprotect(string ciphertext) =>
+            ciphertext.StartsWith("enc:", StringComparison.Ordinal) ? ciphertext[4..] : null;
+    }
+
+    private sealed class FakeDrafter : IReplyDrafter
+    {
+        public ReplyDraftResult Next { get; set; } = new() { Reply = "default", Confidence = 0.9 };
+
+        public bool ThrowOnNextCall { get; set; }
+
+        public Task<ReplyDraftResult> DraftAsync(
+            ReplyDraftRequest request, CancellationToken ct = default)
+        {
+            if (ThrowOnNextCall)
+            {
+                ThrowOnNextCall = false;
+
+                throw new InvalidOperationException("Simulated provider failure.");
+            }
+
+            return Task.FromResult(Next);
+        }
+    }
+
+    private sealed class FakeMessenger : IMessengerClient
+    {
+        public SendMessageResult NextResult { get; set; } = new(true, "mid.default", null, false);
+
+        public Task<SendMessageResult> SendTextMessageAsync(
+            SendMessageRequest request, CancellationToken ct = default) =>
+            Task.FromResult(NextResult);
+    }
+}

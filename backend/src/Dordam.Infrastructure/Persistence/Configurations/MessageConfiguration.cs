@@ -21,6 +21,12 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(m => new { m.ConversationId, m.SentAtUtc });
-        builder.HasIndex(m => new { m.BusinessId, m.ExternalMessageId });
+
+        // Unique rather than just indexed: Meta redelivers webhook events at least once, and this
+        // is the backstop that makes an upsert safe against a concurrent duplicate delivery. The
+        // filter excludes owner/AI-authored rows, which have no external id to be unique on.
+        builder.HasIndex(m => m.ExternalMessageId)
+            .IsUnique()
+            .HasFilter("\"ExternalMessageId\" IS NOT NULL");
     }
 }

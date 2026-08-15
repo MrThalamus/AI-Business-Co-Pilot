@@ -119,6 +119,10 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("FacebookUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("InstagramAccountId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -133,6 +137,9 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("PageConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("PageTokenExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -164,7 +171,9 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.HasIndex("FacebookPageId");
+                    b.HasIndex("FacebookPageId")
+                        .IsUnique()
+                        .HasFilter("\"PageTokenIsValid\" = true");
 
                     b.ToTable("businesses", (string)null);
                 });
@@ -376,6 +385,16 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<double?>("DraftConfidence")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset?>("DraftGeneratedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DraftPromptVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("EscalationReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -399,6 +418,10 @@ namespace Dordam.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SuggestedReply")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -459,11 +482,59 @@ namespace Dordam.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BusinessId", "ExternalMessageId");
+                    b.HasIndex("ExternalMessageId")
+                        .IsUnique()
+                        .HasFilter("\"ExternalMessageId\" IS NOT NULL");
 
                     b.HasIndex("ConversationId", "SentAtUtc");
 
                     b.ToTable("messages", (string)null);
+                });
+
+            modelBuilder.Entity("Dordam.Domain.Modules.Integrations.FacebookConnectHandshake", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ConsumedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedUserAccessToken")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FacebookUserId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("NonceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UserTokenExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("BusinessId", "NonceHash");
+
+                    b.ToTable("facebook_connect_handshakes", (string)null);
                 });
 
             modelBuilder.Entity("Dordam.Domain.Modules.Marketing.Post", b =>
@@ -809,6 +880,17 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Conversation");
+                });
+
+            modelBuilder.Entity("Dordam.Domain.Modules.Integrations.FacebookConnectHandshake", b =>
+                {
+                    b.HasOne("Dordam.Domain.Modules.Businesses.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Business");
                 });
 
             modelBuilder.Entity("Dordam.Domain.Modules.Marketing.Post", b =>

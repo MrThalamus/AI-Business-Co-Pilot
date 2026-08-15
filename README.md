@@ -53,7 +53,7 @@ The six product modules appear as parallel folders in `Domain/Modules/`,
 | Module | Application folder | Notes |
 | --- | --- | --- |
 | 1 — Comment handling | `Modules/Comments` | classify → auto-reply routine, flag the rest |
-| 2 — Inbox (DM) handling | `Modules/Inbox` | Messenger + Instagram + WhatsApp, one thread model |
+| 2 — Inbox (DM) handling | `Modules/Inbox` | Messenger built; Instagram + WhatsApp share the same thread model, not wired up yet |
 | 3 — Price negotiation | `Modules/Negotiation` | floor/discount bounds, escalate on breach |
 | 4 — Product marketing | `Modules/Marketing` | photo → refined image + caption → approval → publish |
 | 5 — Growth analytics | `Modules/Analytics` | inquiry-to-sale ratio, stale stock, negotiation patterns |
@@ -76,10 +76,16 @@ Working today:
 | Auth | `/api/auth/register`, `/login`, `/me` | BCrypt (enhanced mode, work factor 12) — safe for Bangla passphrases past bcrypt's 72-**byte** limit |
 | Products | `/api/products` CRUD + `PATCH /{id}/stock` | Price floor and max-discount bounds; the tighter of the two wins |
 | Marketing | `/api/posts` + `generate`, `approve`, `reject`, `publish`, `image` | Nothing publishes without an explicit owner approval |
+| Integrations | `/api/integrations/facebook` + `connect-url`, `callback`, `pages`, `cancel` | Facebook Page connect over OAuth; Page tokens encrypted at rest and never sent to the frontend |
+| Inbox (Messenger only) | `/api/webhooks/meta`, `/api/inbox/conversations` + `draft`, `reply`, `close` | Always suggest-only — the AI drafts and flags, the owner sends. Webhook signature-verified via `X-Hub-Signature-256`. |
+| Style calibration | `/api/style-calibration/questions`, `/answers` | Feeds the owner's voice into both captions and DM drafts |
 
-Not built yet: Meta OAuth connect, webhook receiver, comment handling, inbox, negotiation,
-analytics, restock. Two paths cannot succeed until they are — caption generation needs an
-Anthropic key, and publishing needs a connected Page.
+Captions run on Google Gemini's free tier and background removal on remove.bg's free trial —
+`Ai:ApiKey` was designed for a paid Anthropic key that this project does not have. Not built yet:
+comment handling, Instagram/WhatsApp DMs, negotiation, analytics, restock. What's needed to go
+further is credentials, not code: a free Gemini key (aistudio.google.com/apikey) for captions,
+a remove.bg trial key for image refinement, and a Meta app id + secret to connect a Page (needed
+for Messenger too, via the same connection — `pages_messaging` was added to the requested scopes).
 
 Setup, the verification loop, and the build order for features are in
 [docs/setup/getting-started.md](docs/setup/getting-started.md).

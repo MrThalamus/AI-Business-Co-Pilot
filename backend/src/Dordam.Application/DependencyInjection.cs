@@ -1,6 +1,10 @@
 using Dordam.Application.Modules.Auth.Services;
+using Dordam.Application.Modules.Inbox.Services;
+using Dordam.Application.Modules.Integrations.Services;
 using Dordam.Application.Modules.Marketing.Services;
 using Dordam.Application.Modules.Products.Services;
+using Dordam.Application.Modules.StyleCalibration.Services;
+using Dordam.Application.Modules.Webhooks.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dordam.Application;
@@ -12,6 +16,14 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IPostService, PostService>();
+        services.AddScoped<IFacebookConnectService, FacebookConnectService>();
+        services.AddScoped<IInboxService, InboxService>();
+        services.AddScoped<IStyleCalibrationService, StyleCalibrationService>();
+        services.AddScoped<IMessengerWebhookIngestService, MessengerWebhookIngestService>();
+
+        // Injected rather than DateTimeOffset.UtcNow so expiry and single-use consumption can be
+        // tested without waiting for real minutes to pass.
+        services.AddSingleton(TimeProvider.System);
 
         return services;
     }
