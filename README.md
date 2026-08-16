@@ -52,12 +52,12 @@ The six product modules appear as parallel folders in `Domain/Modules/`,
 
 | Module | Application folder | Notes |
 | --- | --- | --- |
-| 1 — Comment handling | `Modules/Comments` | classify → auto-reply routine, flag the rest |
+| 1 — Comment handling | `Modules/Comments` | classify → auto-reply routine (per-post toggle), flag the rest |
 | 2 — Inbox (DM) handling | `Modules/Inbox` | Messenger built; Instagram + WhatsApp share the same thread model, not wired up yet |
-| 3 — Price negotiation | `Modules/Negotiation` | floor/discount bounds, escalate on breach |
+| 3 — Price negotiation | `Modules/Negotiations` | floor/discount bounds enforced in code (never by the AI); deterministic concession curve; escalate on breach, owner approve/reject |
 | 4 — Product marketing | `Modules/Marketing` | photo → refined image + caption → approval → publish |
-| 5 — Growth analytics | `Modules/Analytics` | inquiry-to-sale ratio, stale stock, negotiation patterns |
-| 6 — Restock suggestion | `Modules/Restock` | per-product waitlist, targeted back-in-stock notify |
+| 5 — Growth analytics | `Modules/Analytics` | rule-based, no AI call: inquiry-to-sale ratio, stale stock, negotiation patterns, comment/inbox volume trends |
+| 6 — Restock suggestion | `Modules/Restock` | per-product waitlist, targeted back-in-stock notify (owner-triggered send) |
 
 Supporting slices: `Auth`, `Businesses`, `Products`, `Orders`, `Approvals` (the shared
 human-in-the-loop queue), `Integrations` (Meta connection state), `Dashboard` (the single
@@ -77,15 +77,25 @@ Working today:
 | Products | `/api/products` CRUD + `PATCH /{id}/stock` | Price floor and max-discount bounds; the tighter of the two wins |
 | Marketing | `/api/posts` + `generate`, `approve`, `reject`, `publish`, `image` | Nothing publishes without an explicit owner approval |
 | Integrations | `/api/integrations/facebook` + `connect-url`, `callback`, `pages`, `cancel` | Facebook Page connect over OAuth; Page tokens encrypted at rest and never sent to the frontend |
-| Inbox (Messenger only) | `/api/webhooks/meta`, `/api/inbox/conversations` + `draft`, `reply`, `close` | Always suggest-only — the AI drafts and flags, the owner sends. Webhook signature-verified via `X-Hub-Signature-256`. |
-| Style calibration | `/api/style-calibration/questions`, `/answers` | Feeds the owner's voice into both captions and DM drafts |
+| Inbox (Messenger only) | `/api/webhooks/meta`, `/api/inbox/conversations` + `draft`, `reply`, `close` | Always suggest-only — the AI drafts and flags, the owner sends. |
+| Comments | `/api/webhooks/meta`, `/api/comments` + `reply`, `ignore`, `PATCH /api/posts/{id}/comment-auto-reply` | Unlike the DM inbox, routine intents *can* auto-post — but only when the linked post's own toggle is on; Complaint/Ambiguous/Other and low-confidence always flag, no matter what. |
+| Restock | `/api/restock` + `products/{id}/waitlist`, `pending`, `products/{id}/notify` | Marking a product back in stock stages notifications automatically; sending is always an explicit owner action. |
+| Style calibration | `/api/style-calibration/questions`, `/answers` | Feeds the owner's voice into captions, DM drafts, and comment replies |
+| Negotiation | `/api/negotiations` + `{id}/approve`, `{id}/reject` | The floor is a hard bound enforced in plain C#, not by the model — the AI only extracts an offer and phrases an already-decided price. At/above the floor closes automatically; below it always escalates to the owner, regardless of round count. |
+| Analytics | `/api/analytics/summary`, `/products`, `/products/{id}` | Rule-based rollup over comments, DMs, negotiations, and posts — no AI call, no forecast. "Sale" is a proxy (an agreed negotiation) since there is no Orders module yet; stated honestly, not hidden. |
 
-Captions run on Google Gemini's free tier and background removal on remove.bg's free trial —
-`Ai:ApiKey` was designed for a paid Anthropic key that this project does not have. Not built yet:
-comment handling, Instagram/WhatsApp DMs, negotiation, analytics, restock. What's needed to go
-further is credentials, not code: a free Gemini key (aistudio.google.com/apikey) for captions,
-a remove.bg trial key for image refinement, and a Meta app id + secret to connect a Page (needed
-for Messenger too, via the same connection — `pages_messaging` was added to the requested scopes).
+The webhook (`/api/webhooks/meta`) handles both Messenger events and Page-feed comments,
+signature-verified via `X-Hub-Signature-256` before anything else runs.
+
+Captions, DM drafts, comment classification, and negotiation phrasing all run on Google Gemini's
+free tier, and background removal on remove.bg's free trial — `Ai:ApiKey` was designed for a paid
+Anthropic key this project does not have. Not built yet: Instagram/WhatsApp DMs, Orders (so
+"sale" in analytics is a negotiation-agreed proxy, not a real order count), and the combined
+Owner Dashboard screen — every module above already exposes what that screen would aggregate.
+What's needed to go further is credentials, not code: a free Gemini key
+(aistudio.google.com/apikey), a remove.bg trial key, and a Meta app id + secret to connect a Page
+(`pages_manage_engagement` was added to the requested scopes for comment moderation — anyone who
+connected before this change needs to reconnect to grant it).
 
 Setup, the verification loop, and the build order for features are in
 [docs/setup/getting-started.md](docs/setup/getting-started.md).

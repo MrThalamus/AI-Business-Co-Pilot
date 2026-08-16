@@ -5,6 +5,7 @@ using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Inbox.Dtos;
+using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
@@ -18,13 +19,19 @@ namespace Dordam.Application.Modules.Inbox.Services;
 /// <see cref="IMessengerClient"/> except <see cref="SendReplyAsync"/>, which only ever runs from
 /// an explicit owner request. <c>Business.DmAutoReplyEnabled</c> is deliberately not read
 /// anywhere in this class — it is stored for a future real auto-send path, not wired to one yet.
+///
+/// One exception to "suggest-only, one AI call": a message flagged as a price negotiation is
+/// handed to <see cref="INegotiationService"/>, which decides the actual price in code — see its
+/// class doc. Everything it returns still only ever reaches the cached draft, never a customer,
+/// until the owner sends it — the suggest-only guarantee is unchanged, just who computed the draft.
 /// </summary>
 public class InboxService(
     IDordamDbContext db,
     ITenantProvider tenant,
     IReplyDrafter replyDrafter,
     IMessengerClient messenger,
-    ITokenProtector tokenProtector) : IInboxService
+    ITokenProtector tokenProtector,
+    INegotiationService negotiations) : IInboxService
 {
     private const int MaxPageSize = 100;
 
@@ -171,6 +178,13 @@ public class InboxService(
             .Select(s => s.SampleText)
             .ToListAsync(ct);
 
+        // Product-level override + a floor actually set — matches Product.GetEffectiveFloor()'s own
+        // notion of "can this product negotiate at all," not just the business-wide switch.
+        var negotiationEnabled = business.NegotiationEnabled
+            && conversation.Product is not null
+            && conversation.Product.NegotiationEnabled
+            && conversation.Product.GetEffectiveFloor() is not null;
+
         ReplyDraftResult draft;
 
         try
@@ -184,7 +198,7 @@ public class InboxService(
                     InStock: conversation.Product is null
                         ? null
                         : conversation.Product.StockStatus == StockStatus.InStock,
-                    NegotiationEnabled: business.NegotiationEnabled,
+                    NegotiationEnabled: negotiationEnabled,
                     CustomerMessageText: latestInbound.Text,
                     OwnerStyleSamples: styleSamples,
                     PreferredLanguage: "banglish"),
@@ -197,6 +211,55 @@ public class InboxService(
             return Result<ConversationResponse>.Failure(
                 ResultError.Unavailable,
                 "The reply service is not available right now. Try again in a moment.");
+        }
+
+        // A negotiation flag with no eligible product means the model didn't follow instructions —
+        // fall through to the ordinary path rather than trusting it into NegotiationService.
+        if (draft.IsPriceNegotiation && negotiationEnabled && conversation.Product is not null)
+        {
+            NegotiationTurnResult turn;
+
+            try
+            {
+                turn = await negotiations.ProcessOfferAsync(
+                    business,
+                    conversation.Product,
+                    conversation.Id,
+                    conversation.CustomerExternalId,
+                    draft.CustomerOfferPrice,
+                    styleSamples,
+                    "banglish",
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return Result<ConversationResponse>.Failure(
+                    ResultError.Unavailable,
+                    "The reply service is not available right now. Try again in a moment.");
+            }
+
+            conversation.SuggestedReply = turn.ReplyText;
+            conversation.DraftConfidence = draft.Confidence;
+            conversation.DraftGeneratedAtUtc = DateTimeOffset.UtcNow;
+            conversation.DraftPromptVersion = Ai.Prompts.Negotiation.NegotiationPrompt.Version;
+
+            if (turn.RequiresEscalation)
+            {
+                conversation.RequiresOwnerAttention = true;
+                conversation.EscalationReason = turn.EscalationReason
+                    ?? "The customer's offer is below the floor — needs owner sign-off.";
+                conversation.Status = ConversationStatus.Escalated;
+            }
+            else
+            {
+                conversation.RequiresOwnerAttention = false;
+                conversation.EscalationReason = null;
+                conversation.Status = ConversationStatus.AwaitingOwner;
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            return Result<ConversationResponse>.Success(ToResponse(conversation));
         }
 
         conversation.SuggestedReply = draft.Reply;

@@ -25,4 +25,19 @@ public class ReplyDraftResult
 
     /// <summary>Which register the model actually wrote in: bangla, banglish, or english.</summary>
     public string Language { get; set; } = "banglish";
+
+    /// <summary>
+    /// True when the customer is proposing or asking about a price. This model is never told the
+    /// floor and never decides a counter-offer — it only detects and extracts, so there is nothing
+    /// price-sensitive for it to get wrong. <see cref="Reply"/> is discarded by the caller when
+    /// this is true; a second, narrower call (INegotiationDrafter) phrases the actual reply around
+    /// a price NegotiationService already chose deterministically.
+    /// </summary>
+    public bool IsPriceNegotiation { get; set; }
+
+    /// <summary>
+    /// The number the customer stated, if any — null for "can you do a discount?" with no figure
+    /// given. Only meaningful when <see cref="IsPriceNegotiation"/> is true.
+    /// </summary>
+    public decimal? CustomerOfferPrice { get; set; }
 }

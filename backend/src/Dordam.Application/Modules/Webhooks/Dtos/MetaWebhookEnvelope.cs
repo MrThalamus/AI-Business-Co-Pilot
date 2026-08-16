@@ -26,6 +26,51 @@ public class MetaWebhookEntry
 
     [JsonPropertyName("messaging")]
     public List<MetaMessagingEvent> Messaging { get; set; } = [];
+
+    /// <summary>Page-feed events — comments land here, structurally unrelated to messaging.</summary>
+    [JsonPropertyName("changes")]
+    public List<MetaChangeEvent> Changes { get; set; } = [];
+}
+
+public class MetaChangeEvent
+{
+    /// <summary>"feed" for post/comment activity. Other fields (e.g. ratings) are not modelled.</summary>
+    [JsonPropertyName("field")]
+    public string? Field { get; set; }
+
+    [JsonPropertyName("value")]
+    public MetaChangeValue? Value { get; set; }
+}
+
+public class MetaChangeValue
+{
+    /// <summary>"comment", "post", "reaction"... only "comment" is read.</summary>
+    [JsonPropertyName("item")]
+    public string? Item { get; set; }
+
+    /// <summary>"add", "edited", "remove"... only "add" is read; edits and removals are skipped.</summary>
+    [JsonPropertyName("verb")]
+    public string? Verb { get; set; }
+
+    [JsonPropertyName("comment_id")]
+    public string? CommentId { get; set; }
+
+    /// <summary>The post this comment is on — how the ingest service finds the linked Product.</summary>
+    [JsonPropertyName("post_id")]
+    public string? PostId { get; set; }
+
+    [JsonPropertyName("sender_id")]
+    public string? SenderId { get; set; }
+
+    [JsonPropertyName("sender_name")]
+    public string? SenderName { get; set; }
+
+    [JsonPropertyName("message")]
+    public string? Message { get; set; }
+
+    /// <summary>Unix seconds, not milliseconds — a different unit from Messenger's "timestamp".</summary>
+    [JsonPropertyName("created_time")]
+    public long? CreatedTime { get; set; }
 }
 
 public class MetaMessagingEvent

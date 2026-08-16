@@ -53,6 +53,12 @@ public interface IPostService
     Task<Result<PostResponse>> PublishAsync(Guid id, CancellationToken ct = default);
 
     Task<Result<bool>> DeleteAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>Turns comment auto-reply on/off for this specific post. See CommentService.</summary>
+    Task<Result<PostResponse>> SetCommentAutoReplyAsync(
+        Guid id,
+        SetCommentAutoReplyRequest request,
+        CancellationToken ct = default);
 }
 
 /// <param name="Content">The image bytes; the caller disposes.</param>

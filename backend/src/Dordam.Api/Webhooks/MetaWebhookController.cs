@@ -16,17 +16,19 @@ using Microsoft.Extensions.Options;
 namespace Dordam.Api.Webhooks;
 
 /// <summary>
-/// Where Facebook delivers Messenger events. Everything here is anonymous by necessity — Meta
-/// calls this directly, with no bearer token — which is why the signature check comes before
-/// anything else runs, and why the tenant for this request is resolved by a Page-id lookup rather
-/// than read from a claim. See <c>HttpContextTenantProvider</c> for why that lookup is safe.
+/// Where Facebook delivers Messenger events AND Page-feed events (comments). Everything here is
+/// anonymous by necessity — Meta calls this directly, with no bearer token — which is why the
+/// signature check comes before anything else runs, and why the tenant for this request is
+/// resolved by a Page-id lookup rather than read from a claim. See
+/// <c>HttpContextTenantProvider</c> for why that lookup is safe.
 /// </summary>
 [Route("api/webhooks/meta")]
 [AllowAnonymous]
 public class MetaWebhookController(
     IOptions<MetaOptions> metaOptions,
     IDordamDbContext db,
-    IMessengerWebhookIngestService ingest,
+    IMessengerWebhookIngestService messengerIngest,
+    ICommentWebhookIngestService commentIngest,
     ILogger<MetaWebhookController> logger) : ControllerBase
 {
     private readonly MetaOptions _options = metaOptions.Value;
@@ -110,7 +112,10 @@ public class MetaWebhookController(
 
             HttpContext.SetResolvedTenant(business.Id);
 
-            await ingest.IngestAsync(entry, ct);
+            // Each ingest service reads only its own sub-list (messaging[] vs. changes[]) and
+            // no-ops on an entry that carries the other — no dispatcher needed to tell them apart.
+            await messengerIngest.IngestAsync(entry, ct);
+            await commentIngest.IngestAsync(entry, ct);
         }
 
         return Ok();

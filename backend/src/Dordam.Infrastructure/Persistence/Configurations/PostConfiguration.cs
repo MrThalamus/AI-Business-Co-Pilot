@@ -19,6 +19,7 @@ public class PostConfiguration : IEntityTypeConfiguration<Post>
         builder.Property(p => p.ImageRefinementProvider).HasMaxLength(64);
         builder.Property(p => p.ExternalPostId).HasMaxLength(128);
         builder.Property(p => p.FailureReason).HasMaxLength(1000);
+        builder.Property(p => p.CommentAutoReplyInstructions).HasMaxLength(500);
 
         builder.HasOne(p => p.Business)
             .WithMany(b => b.Posts)

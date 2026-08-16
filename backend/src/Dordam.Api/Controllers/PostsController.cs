@@ -170,4 +170,19 @@ public class PostsController(IPostService posts) : ApiControllerBase
 
         return result.IsSuccess ? NoContent() : Problem(result);
     }
+
+    /// <summary>
+    /// Turns comment auto-reply on/off for this specific post. Even when on, only routine
+    /// intents at sufficient confidence ever auto-post — see CommentService.
+    /// </summary>
+    [HttpPatch("{id:guid}/comment-auto-reply")]
+    [ProducesResponseType<PostResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetCommentAutoReply(
+        Guid id, SetCommentAutoReplyRequest request, CancellationToken ct)
+    {
+        var result = await posts.SetCommentAutoReplyAsync(id, request, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
 }

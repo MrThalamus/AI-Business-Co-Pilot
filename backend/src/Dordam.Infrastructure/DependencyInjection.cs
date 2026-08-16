@@ -9,6 +9,7 @@ using Dordam.Infrastructure.Configuration;
 using Dordam.Infrastructure.Identity.Jwt;
 using Dordam.Infrastructure.Identity.Passwords;
 using Dordam.Infrastructure.Imaging.Providers;
+using Dordam.Infrastructure.Integrations.Meta.Graph.Comments;
 using Dordam.Infrastructure.Integrations.Meta.Graph.Messenger;
 using Dordam.Infrastructure.Integrations.Meta.Graph.Pages;
 using Dordam.Infrastructure.Integrations.Meta.Graph.Posts;
@@ -103,6 +104,14 @@ public static class DependencyInjection
         services.AddHttpClient<IReplyDrafter, GeminiReplyDrafter>(client =>
             client.Timeout = TimeSpan.FromSeconds(30));
 
+        // Same free-tier reasoning as captions — classifying a comment is not a heavier task.
+        services.AddHttpClient<ICommentClassifier, GeminiCommentClassifier>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
+        // Same free-tier reasoning as captions — phrasing one negotiation line is not a heavier task.
+        services.AddHttpClient<INegotiationDrafter, GeminiNegotiationDrafter>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
         services.AddHttpClient<IPagePublisher, GraphPagePublisher>(client =>
         {
             // Photo uploads are slower than a JSON call; the default 100s is not generous here.
@@ -119,6 +128,9 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(30));
 
         services.AddHttpClient<IMessengerClient, GraphMessengerClient>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
+        services.AddHttpClient<ICommentReplier, GraphCommentReplier>(client =>
             client.Timeout = TimeSpan.FromSeconds(30));
 
         return services;

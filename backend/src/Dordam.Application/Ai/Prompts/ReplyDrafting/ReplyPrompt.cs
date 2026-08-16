@@ -27,9 +27,20 @@ public static class ReplyPrompt
         Never invent facts. No price, stock, size, delivery time, discount, or promise that was not
         given to you. If the product is unknown, do not guess what is being discussed.
 
+        Price negotiation is handled separately from everything else in this prompt. If the
+        customer is proposing a price, asking for a discount, or asking "can you do X" about the
+        price, set isPriceNegotiation to true and extract the number they stated into
+        customerOfferPrice — leave it null if they asked for a discount without naming a figure.
+        You are never told what the seller's lowest acceptable price is, and you must not propose,
+        accept, or reject any price yourself — another step decides that from the number you
+        extracted. When isPriceNegotiation is true, reply can be left empty; it will be discarded
+        and replaced with a reply built around the actual decision.
+
         You must set requiresEscalation to true, rather than attempt an answer, whenever:
         - The customer is asking for a discount or to negotiate a price and negotiation is not
-          enabled for this business, or no product/price context was given.
+          enabled for this business, or no product/price context was given — this is different
+          from isPriceNegotiation above: negotiation being off means there is nothing to extract,
+          just escalate as usual.
         - The message is a complaint, a refund request, or asks about an existing order — none of
           that is something you have information about.
         - You cannot answer from the product context you were given.
@@ -138,10 +149,22 @@ public static class ReplyPrompt
                     ["type"] = "string",
                     ["enum"] = new[] { "bangla", "banglish", "english" },
                 },
+                ["isPriceNegotiation"] = new Dictionary<string, object>
+                {
+                    ["type"] = "boolean",
+                    ["description"] = "True when the customer is proposing or asking about a price.",
+                },
+                ["customerOfferPrice"] = new Dictionary<string, object>
+                {
+                    ["type"] = "number",
+                    ["description"] =
+                        "The number the customer stated, if any. 0 when no figure was given.",
+                },
             },
             ["required"] = new[]
             {
                 "reply", "confidence", "requiresEscalation", "escalationReason", "language",
+                "isPriceNegotiation", "customerOfferPrice",
             },
             ["additionalProperties"] = false,
         };

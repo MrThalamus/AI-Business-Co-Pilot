@@ -177,7 +177,7 @@ Authorization: Bearer {{token}}
 ###
 ### The order is fixed and enforced by the service:
 ###   Draft --generate--> AwaitingApproval --approve--> Approved --publish--> Published
-### Nothing skips a step. See the refusals in section 8.
+### Nothing skips a step. See the refusals in section 10.
 ### ---------------------------------------------------------------------------------------------
 
 ### 201 — upload a raw product photo. `sample-product.png` sits beside this file.
@@ -312,7 +312,7 @@ Authorization: Bearer {{token}}
 ###
 ### There is no request here that creates a conversation: a real one only exists once Messenger
 ### delivers a webhook event, which needs a connected Page (section 4) with pages_messaging
-### granted. Section 9 below covers testing the webhook itself without a live Page.
+### granted. Section 14 below covers testing the webhook itself without a live Page.
 ### ---------------------------------------------------------------------------------------------
 
 ### 200 — empty until a Messenger conversation exists.
@@ -326,7 +326,105 @@ Accept: application/json
 Authorization: Bearer {{token}}
 
 ### ---------------------------------------------------------------------------------------------
-### 8. Refusals — the promises, not the features
+### 8. Comments — unlike DMs, routine intents CAN auto-post
+###
+### Only when all three hold: the linked post's own CommentAutoReplyEnabled is on, the intent is
+### routine (price/availability/delivery/order_request), and confidence clears the bar. Complaint/
+### Ambiguous/Other and anything under-confident always land as FlaggedForOwner — that floor is
+### not configurable. See CommentService.ClassifyAsync.
+###
+### Same limitation as section 7: there is nothing here to create a comment from this file — a
+### real one only exists once a "feed" webhook event arrives for a Page with
+### pages_manage_engagement granted. Section 14 covers testing the webhook without a live Page.
+### ---------------------------------------------------------------------------------------------
+
+### 200 — empty until a comment exists.
+GET {{host}}/api/comments?page=1&pageSize=20
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — turns auto-reply on for a specific post. Off by default even after this: the safety
+### floor above still applies regardless.
+PATCH {{host}}/api/posts/{{postId}}/comment-auto-reply
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "enabled": true,
+  "instructions": "Always mention free delivery inside Dhaka."
+}
+
+### 404 until a comment with this id exists.
+GET {{host}}/api/comments/00000000-0000-0000-0000-000000000000
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 9. Restock — the waitlist, and the owner-triggered notify
+###
+### Marking a product back in stock (PATCH /api/products/{id}/stock, section 3) stages Pending
+### notifications automatically for anyone tagged on that product's waitlist. Sending them is
+### always this separate, explicit action — never automatic.
+### ---------------------------------------------------------------------------------------------
+
+### 404 until the product exists — replace with a real product id to see its waitlist.
+GET {{host}}/api/restock/products/00000000-0000-0000-0000-000000000000/waitlist
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — which products have Pending notifications ready to send right now.
+GET {{host}}/api/restock/pending
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 400 until a Page is connected — sends every Pending notification for a product.
+POST {{host}}/api/restock/products/00000000-0000-0000-0000-000000000000/notify
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 10. Negotiations — the floor is enforced in code, never by the AI
+###
+### There is nothing here to create a negotiation from this file — a session only opens once
+### InboxService.GenerateDraftAsync (section 7) sees a drafted reply flagged as a price
+### negotiation for a product with NegotiationEnabled on (both business- and product-level) and
+### an effective floor set. Section 14 covers driving that through a synthetic DM webhook.
+###
+### Only an EscalatedBelowFloor session (a customer's offer came in under the floor) has anything
+### for approve/reject to act on — everything else resolves automatically: at/above the floor
+### accepts immediately, a no-number push gets a deterministic counter-offer.
+### ---------------------------------------------------------------------------------------------
+
+### 200 — empty until a negotiation exists.
+GET {{host}}/api/negotiations
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 404 until a negotiation with this id exists.
+GET {{host}}/api/negotiations/00000000-0000-0000-0000-000000000000
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 404 — same reason: nothing to approve without a real escalated session created via the
+### webhook route in section 14. Leave finalPrice out to approve at exactly the customer's offer.
+POST {{host}}/api/negotiations/00000000-0000-0000-0000-000000000000/approve
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "finalPrice": null
+}
+
+### 404 — same reason as approve.
+POST {{host}}/api/negotiations/00000000-0000-0000-0000-000000000000/reject
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "reason": "Too far below what we can do on this one."
+}
+
+### ---------------------------------------------------------------------------------------------
+### 11. Refusals — the promises, not the features
 ###
 ### These are the requests that must FAIL. Each one corresponds to a commitment the product
 ### makes to its sellers, so a 200 here is a far worse bug than a 500 anywhere above.
@@ -371,7 +469,7 @@ Accept: application/json
 Authorization: Bearer {{token}}
 
 ### ---------------------------------------------------------------------------------------------
-### 9. Tenant isolation — the check that matters most
+### 12. Tenant isolation — the check that matters most
 ###
 ### A second business signs in and tries to touch the first one's data. Every attempt must come
 ### back 404, NOT 403: a 403 would confirm the id exists, which is itself a leak. The isolation
@@ -437,7 +535,7 @@ Accept: application/json
 Authorization: Bearer {{tokenB}}
 
 ### ---------------------------------------------------------------------------------------------
-### 10. Cleanup — optional, leaves the dev database as you found it
+### 13. Cleanup — optional, leaves the dev database as you found it
 ### ---------------------------------------------------------------------------------------------
 
 ### 204 — a post that is not Published can be deleted.
@@ -449,7 +547,7 @@ DELETE {{host}}/api/products/{{productId}}
 Authorization: Bearer {{token}}
 
 ### ---------------------------------------------------------------------------------------------
-### 11. The Meta webhook — cannot be driven from this file
+### 14. The Meta webhook — cannot be driven from this file
 ###
 ### GET /api/webhooks/meta is Meta's own verification handshake (hub.mode/hub.verify_token/
 ### hub.challenge) and POST /api/webhooks/meta requires a body signed with the app secret via
@@ -459,3 +557,37 @@ Authorization: Bearer {{token}}
 ### See "Testing the Meta webhook without a live Page" in docs/setup/getting-started.md for a
 ### short PowerShell recipe that computes a real signature and posts a synthetic event.
 ### ---------------------------------------------------------------------------------------------
+
+### ---------------------------------------------------------------------------------------------
+### 15. Business Growth Analytics — rule-based, no AI call
+###
+### Every number here is aggregated from what the other modules already recorded (comments,
+### conversations, negotiations, published posts) — see AnalyticsService's class doc. Computed
+### live on every GET and cached into product_engagement_stats as a side effect, so these are safe
+### to call before any data exists — expect all-zero, not an error.
+###
+### Honest limitation stated up front: SaleCount/InquiryToSaleRatio only count negotiations that
+### reached an agreed status. There is no Orders module in this build, so a product that sells at
+### list price with negotiation off will always show 0 sales here — see the class doc for why.
+### ---------------------------------------------------------------------------------------------
+
+### 200 — businesswide snapshot: inquiry/negotiation totals, 7-day trend counts, stale products,
+### top negotiated products. All zero/empty on a fresh business.
+GET {{host}}/api/analytics/summary
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — paged per-product growth, ordered by total inquiry volume.
+GET {{host}}/api/analytics/products
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — only products flagged stale (published, past the 14-day window, zero inquiries, zero sales).
+GET {{host}}/api/analytics/products?staleOnly=true
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 404 until the product exists — replace with a real product id.
+GET {{host}}/api/analytics/products/00000000-0000-0000-0000-000000000000
+Accept: application/json
+Authorization: Bearer {{token}}

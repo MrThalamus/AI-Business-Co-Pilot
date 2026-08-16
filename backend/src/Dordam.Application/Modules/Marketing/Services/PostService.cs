@@ -458,6 +458,33 @@ public class PostService(
         return Result<bool>.Success(true);
     }
 
+    public async Task<Result<PostResponse>> SetCommentAutoReplyAsync(
+        Guid id,
+        SetCommentAutoReplyRequest request,
+        CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is null)
+        {
+            return Result<PostResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var post = await db.Posts.Include(p => p.Product).FirstOrDefaultAsync(p => p.Id == id, ct);
+
+        if (post is null)
+        {
+            return Result<PostResponse>.Failure(ResultError.NotFound, "Post not found.");
+        }
+
+        post.CommentAutoReplyEnabled = request.Enabled;
+        post.CommentAutoReplyInstructions = string.IsNullOrWhiteSpace(request.Instructions)
+            ? null
+            : request.Instructions.Trim();
+
+        await db.SaveChangesAsync(ct);
+
+        return Result<PostResponse>.Success(ToResponse(post));
+    }
+
     private static string ContentTypeFor(string url) =>
         Path.GetExtension(url).ToLowerInvariant() switch
         {
@@ -498,6 +525,8 @@ public class PostService(
         PublishedAtUtc = post.PublishedAtUtc,
         ExternalPostId = post.ExternalPostId,
         FailureReason = post.FailureReason,
+        CommentAutoReplyEnabled = post.CommentAutoReplyEnabled,
+        CommentAutoReplyInstructions = post.CommentAutoReplyInstructions,
         CreatedAtUtc = post.CreatedAtUtc,
         UpdatedAtUtc = post.UpdatedAtUtc,
     };

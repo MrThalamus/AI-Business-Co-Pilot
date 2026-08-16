@@ -5,8 +5,11 @@ using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Inbox.Dtos;
 using Dordam.Application.Modules.Inbox.Services;
+using Dordam.Application.Modules.Negotiations.Dtos;
+using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Businesses;
+using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
 using Dordam.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +39,7 @@ public class InboxServiceTests : IDisposable
 
     private readonly FakeDrafter _drafter = new();
     private readonly FakeMessenger _messenger = new();
+    private readonly FakeNegotiationService _negotiations = new();
 
     public InboxServiceTests()
     {
@@ -60,6 +64,7 @@ public class InboxServiceTests : IDisposable
                 FacebookPageId = "page-a",
                 EncryptedPageAccessToken = "enc:page-token-a",
                 PageTokenIsValid = true,
+                NegotiationEnabled = true,
             },
             new Business
             {
@@ -84,7 +89,8 @@ public class InboxServiceTests : IDisposable
     {
         var db = new DordamDbContext(_options, new FixedTenant(tenantId));
 
-        return new InboxService(db, new FixedTenant(tenantId), _drafter, _messenger, new FakeTokenProtector());
+        return new InboxService(
+            db, new FixedTenant(tenantId), _drafter, _messenger, new FakeTokenProtector(), _negotiations);
     }
 
     private async Task<Guid> SeedConversationWithInboundMessageAsync(
@@ -108,6 +114,48 @@ public class InboxServiceTests : IDisposable
             Direction = MessageDirection.Inbound,
             Author = MessageAuthor.Customer,
             Text = text,
+            SentAtUtc = DateTimeOffset.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+
+        return conversation.Id;
+    }
+
+    private async Task<Guid> SeedNegotiableConversationAsync(
+        Guid businessId, bool productNegotiationEnabled = true, decimal? priceFloor = 800m)
+    {
+        var product = new Product
+        {
+            BusinessId = businessId,
+            Name = "Jamdani Saree",
+            Price = 1000m,
+            PriceFloor = priceFloor,
+            NegotiationEnabled = productNegotiationEnabled,
+            StockStatus = StockStatus.InStock,
+            StockQuantity = 5,
+        };
+
+        var conversation = new Conversation
+        {
+            BusinessId = businessId,
+            Platform = SocialPlatform.Facebook,
+            ExternalThreadId = "psid-1",
+            CustomerExternalId = "psid-1",
+            Product = product,
+            Status = ConversationStatus.Open,
+        };
+
+        _db.Products.Add(product);
+        _db.Conversations.Add(conversation);
+
+        _db.Messages.Add(new Message
+        {
+            BusinessId = businessId,
+            Conversation = conversation,
+            Direction = MessageDirection.Inbound,
+            Author = MessageAuthor.Customer,
+            Text = "Can you do 700 taka?",
             SentAtUtc = DateTimeOffset.UtcNow,
         });
 
@@ -215,6 +263,77 @@ public class InboxServiceTests : IDisposable
 
         Assert.False(result.IsSuccess);
         Assert.Equal(ResultError.Validation, result.Error);
+    }
+
+    // --- negotiation delegation ------------------------------------------------------------
+
+    [Fact]
+    public async Task A_negotiation_flagged_draft_delegates_to_negotiation_service_and_caches_its_reply()
+    {
+        var id = await SeedNegotiableConversationAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "",
+            Confidence = 0.9,
+            IsPriceNegotiation = true,
+            CustomerOfferPrice = 700m,
+        };
+        _negotiations.Next = new NegotiationTurnResult(
+            Guid.CreateVersion7(), "Accha, ৮৫০ taka dite pari.", false, null, NegotiationStatus.Active);
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _negotiations.CallCount);
+        Assert.Equal("Accha, ৮৫০ taka dite pari.", result.Value!.SuggestedReply);
+        Assert.False(result.Value.RequiresOwnerAttention);
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value.Status);
+    }
+
+    [Fact]
+    public async Task A_negotiation_result_requiring_escalation_flags_owner_attention()
+    {
+        var id = await SeedNegotiableConversationAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "",
+            Confidence = 0.9,
+            IsPriceNegotiation = true,
+            CustomerOfferPrice = 500m,
+        };
+        _negotiations.Next = new NegotiationTurnResult(
+            Guid.CreateVersion7(),
+            "Let me check with the owner.",
+            true,
+            "Customer offered below the floor.",
+            NegotiationStatus.EscalatedBelowFloor);
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.Value!.RequiresOwnerAttention);
+        Assert.Equal("Customer offered below the floor.", result.Value.EscalationReason);
+        Assert.Equal(ConversationStatus.Escalated, result.Value.Status);
+    }
+
+    [Fact]
+    public async Task A_negotiation_flag_on_a_product_with_negotiation_disabled_is_not_delegated()
+    {
+        // Defensive against a non-compliant model response: the product-level switch is off, so
+        // even if IsPriceNegotiation somehow comes back true, this must not reach NegotiationService.
+        var id = await SeedNegotiableConversationAsync(BusinessA, productNegotiationEnabled: false);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Sorry, this one is fixed price.",
+            Confidence = 0.9,
+            IsPriceNegotiation = true,
+            CustomerOfferPrice = 700m,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _negotiations.CallCount);
+        Assert.Equal("Sorry, this one is fixed price.", result.Value!.SuggestedReply);
     }
 
     // --- sending -------------------------------------------------------------------------
@@ -398,5 +517,48 @@ public class InboxServiceTests : IDisposable
         public Task<SendMessageResult> SendTextMessageAsync(
             SendMessageRequest request, CancellationToken ct = default) =>
             Task.FromResult(NextResult);
+    }
+
+    /// <summary>
+    /// NegotiationServiceTests covers the real decision/curve logic — this fake only proves
+    /// InboxService actually delegates to INegotiationService when the drafter flags a negotiation,
+    /// and that whatever comes back becomes the cached draft, the same as an ordinary reply would.
+    /// </summary>
+    private sealed class FakeNegotiationService : INegotiationService
+    {
+        public NegotiationTurnResult Next { get; set; } = new(
+            Guid.CreateVersion7(), "default negotiation reply", false, null, NegotiationStatus.Active);
+
+        public int CallCount { get; private set; }
+
+        public Task<NegotiationTurnResult> ProcessOfferAsync(
+            Business business,
+            Product product,
+            Guid conversationId,
+            string customerExternalId,
+            decimal? customerOfferPrice,
+            IReadOnlyList<string> ownerStyleSamples,
+            string preferredLanguage,
+            CancellationToken ct = default)
+        {
+            CallCount++;
+
+            return Task.FromResult(Next);
+        }
+
+        public Task<Result<PagedResult<NegotiationResponse>>> ListAsync(
+            int page, int pageSize, NegotiationStatus? status, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not exercised by InboxServiceTests.");
+
+        public Task<Result<NegotiationResponse>> GetAsync(Guid id, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not exercised by InboxServiceTests.");
+
+        public Task<Result<NegotiationResponse>> ApproveAsync(
+            Guid id, ApproveNegotiationRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not exercised by InboxServiceTests.");
+
+        public Task<Result<NegotiationResponse>> RejectAsync(
+            Guid id, RejectNegotiationRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException("Not exercised by InboxServiceTests.");
     }
 }

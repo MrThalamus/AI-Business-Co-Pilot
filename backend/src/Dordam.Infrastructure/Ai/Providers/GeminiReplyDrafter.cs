@@ -116,7 +116,16 @@ public class GeminiReplyDrafter(
 
         var result = JsonSerializer.Deserialize<ReplyDraftResult>(text, SerializerOptions);
 
-        if (result is null || string.IsNullOrWhiteSpace(result.Reply))
+        if (result is null)
+        {
+            throw new InvalidOperationException("The reply-draft response could not be read.");
+        }
+
+        // Reply is allowed to come back empty exactly once: when the model flagged a price
+        // negotiation, it was told to leave it blank because NegotiationService replaces it with
+        // a reply built around the price it actually decided on. Any other empty reply is a
+        // response that could not be read.
+        if (string.IsNullOrWhiteSpace(result.Reply) && !result.IsPriceNegotiation)
         {
             throw new InvalidOperationException("The reply-draft response could not be read.");
         }
@@ -127,6 +136,13 @@ public class GeminiReplyDrafter(
         if (string.IsNullOrWhiteSpace(result.EscalationReason))
         {
             result.EscalationReason = null;
+        }
+
+        // Same reasoning as escalationReason: 0 is the schema's stand-in for "no figure given",
+        // normalized to null so callers don't have to remember that convention.
+        if (result.CustomerOfferPrice == 0)
+        {
+            result.CustomerOfferPrice = null;
         }
 
         logger.LogInformation(

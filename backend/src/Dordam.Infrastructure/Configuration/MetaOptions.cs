@@ -38,7 +38,13 @@ public class MetaOptions
     /// access the co-pilot does not use.
     /// </summary>
     private static readonly string[] DefaultScopes =
-        ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_messaging"];
+    [
+        "pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_messaging",
+
+        // Comment moderation (reply/hide/delete on Page posts and comments) — distinct from
+        // pages_manage_posts, which only covers creating/editing posts.
+        "pages_manage_engagement",
+    ];
 
     /// <summary>
     /// Starts empty on purpose. The configuration binder <em>appends</em> to a collection that

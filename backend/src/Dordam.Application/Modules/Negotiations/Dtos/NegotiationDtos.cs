@@ -1,0 +1,48 @@
+using System.ComponentModel.DataAnnotations;
+using Dordam.Domain.Enums;
+
+namespace Dordam.Application.Modules.Negotiations.Dtos;
+
+public class NegotiationResponse
+{
+    public Guid Id { get; set; }
+
+    public Guid ProductId { get; set; }
+
+    public string ProductName { get; set; } = null!;
+
+    public Guid? ConversationId { get; set; }
+
+    public string CustomerExternalId { get; set; } = null!;
+
+    public decimal ListedPrice { get; set; }
+
+    public decimal? CustomerOfferPrice { get; set; }
+
+    public decimal? AiCounterOfferPrice { get; set; }
+
+    public decimal? AgreedPrice { get; set; }
+
+    public int RoundCount { get; set; }
+
+    public NegotiationStatus Status { get; set; }
+
+    public DateTimeOffset? EscalatedAtUtc { get; set; }
+
+    public DateTimeOffset? OwnerDecidedAtUtc { get; set; }
+
+    public DateTimeOffset CreatedAtUtc { get; set; }
+}
+
+/// <summary>Leave finalPrice null to approve at exactly what the customer asked for.</summary>
+public class ApproveNegotiationRequest
+{
+    [Range(0.01, 99_999_999.99)]
+    public decimal? FinalPrice { get; set; }
+}
+
+public class RejectNegotiationRequest
+{
+    [MaxLength(1000)]
+    public string? Reason { get; set; }
+}

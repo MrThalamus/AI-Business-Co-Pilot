@@ -549,6 +549,13 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("CommentAutoReplyEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CommentAutoReplyInstructions")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

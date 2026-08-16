@@ -1,9 +1,13 @@
 # Getting started
 
 What is here: five projects, eleven domain entities mapped through `DordamDbContext`, JWT +
-Swagger auth wiring, and four working feature areas — auth (register/login/me), products with
-negotiation bounds, the marketing pipeline (photo → caption → approval → publish), and the
-Messenger inbox (webhook receipt → AI draft → owner-approved send).
+Swagger auth wiring, and seven working feature areas — auth (register/login/me), products with
+negotiation bounds, the marketing pipeline (photo → caption → approval → publish), the Messenger
+inbox (webhook receipt → AI draft → owner-approved send), comment handling + the restock waitlist,
+price negotiation (a customer's offer is decided in code against the product's floor, never by
+the AI — see "Testing negotiation without a live Page" below), and Business Growth Analytics (a
+rule-based rollup over everything the other modules already recorded — no AI call, see "Business
+Growth Analytics is rule-based, not a forecast" below).
 
 If you only want to know whether it works, skip to [Verifying it works](#verifying-it-works).
 
@@ -82,7 +86,7 @@ dotnet build
 dotnet test
 ```
 
-Expect **0 warnings, 0 errors**, then **123 passed, 0 failed**. `Directory.Build.props` sets
+Expect **0 warnings, 0 errors**, then **168 passed, 0 failed**. `Directory.Build.props` sets
 `EnforceCodeStyleInBuild`, so style violations fail the build rather than accumulating.
 
 `dotnet test` also prints this, which looks alarming and is not:
@@ -150,10 +154,14 @@ Both are expected on a clean machine. Neither is a fault:
 | `POST /api/integrations/facebook/connect-url` | **503** | No `Meta:AppId` / `Meta:AppSecret` configured. |
 | `POST /api/posts/{id}/publish` | **400** "No Facebook Page is connected" | Follows from the above — no app credentials means no Page can be connected. |
 | `GET /api/inbox/conversations` | **200, empty** | Conversations only exist once Messenger delivers a webhook event, which needs a connected Page with `pages_messaging` granted. |
+| `GET /api/comments` | **200, empty** | Same — comments only exist once a "feed" webhook event arrives for a Page with `pages_manage_engagement` granted. |
+| `GET /api/negotiations` | **200, empty** | Same again — a negotiation session only opens once a DM webhook event is flagged as a price ask by the drafter (see below). |
+| `POST /api/comments/{id}/reply`, `POST /api/restock/products/{id}/notify` | **400** "No Facebook Page is connected" | Both write to Facebook; neither can succeed without a real connected Page. |
 
-**If a Page was connected before this session**, `pages_messaging` was just added to the scope
-list — reconnect (`POST /api/integrations/facebook/connect-url?force=true`) to re-consent with it,
-or `POST /api/inbox/conversations/{id}/reply` will fail even though everything else still works.
+**If a Page was connected before this session**, `pages_messaging` and `pages_manage_engagement`
+were added to the scope list across two changes — reconnect
+(`POST /api/integrations/facebook/connect-url?force=true`) to re-consent with both, or Messenger
+replies and comment replies/auto-replies will fail even though everything else still works.
 
 ### Caption generation runs on Gemini's free tier
 
@@ -226,25 +234,32 @@ where "Id" = (select "Id" from posts order by "CreatedAtUtc" desc limit 1);
 This is the one place where hand-editing state is reasonable — it stands in for a successful AI
 call, and the gate being tested sits after that point in the pipeline.
 
-### Style calibration feeds both captions and DM drafts
+### Style calibration feeds captions, DM drafts, and comment replies
 
-Neither caption generation nor DM reply drafting has anything of the owner's own voice to work
-from until this runs once — `POST /api/style-calibration/answers` with a few short answers
-(`GET /api/style-calibration/questions` for the list). Both `PostService` and `InboxService` pull
-the 5 most recent `OwnerStyleSample` rows regardless of source, so this is a five-minute step, not
-a blocker — everything works without it, just in a more generic register.
+Nothing that writes in the owner's voice has anything to work from until this runs once —
+`POST /api/style-calibration/answers` with a few short answers
+(`GET /api/style-calibration/questions` for the list). `PostService`, `InboxService`, and
+`CommentService` all pull the 5 most recent `OwnerStyleSample` rows regardless of source, so this
+is a five-minute step, not a blocker — everything works without it, just in a more generic
+register.
 
 ### Testing the Meta webhook without a live Page
 
 The webhook POST needs a body signed with the app secret via `X-Hub-Signature-256` — there is no
 way to produce that from a static `.http` file. A short script proves the same thing the fake
 Facebook stub proved for the OAuth flow: that a synthetic, correctly-signed delivery reaches the
-inbox exactly the way a real one would.
+inbox (or the comment queue) exactly the way a real one would.
+
+**A note if you write your own version of this**: `New-Object HMACSHA256(...$secretBytes)` throws
+a confusing `Cannot find an overload` error in Windows PowerShell 5.1 — the array-typed constructor
+argument gets unrolled into positional arguments instead of passed as one array. Set `.Key` after
+construction instead, as below.
 
 ```powershell
 $secret = "whatever-you-set-as-Meta:AppSecret"
 $pageId = "whatever-your-connected-business's-FacebookPageId-is"
 
+# A Messenger DM event:
 $body = @{
   object = "page"
   entry = @(@{
@@ -258,8 +273,32 @@ $body = @{
   })
 } | ConvertTo-Json -Depth 10 -Compress
 
-$hmac = New-Object System.Security.Cryptography.HMACSHA256([System.Text.Encoding]::UTF8.GetBytes($secret))
-$hash = $hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($body))
+# A comment event — same webhook, a structurally different "changes" shape instead of "messaging".
+# post_id must match a real Post.ExternalPostId (see "Two things that cannot succeed yet" — set
+# one directly in dev, since publishing needs a Page connection this project may not have yet):
+#
+# $body = @{
+#   object = "page"
+#   entry = @(@{
+#     id = $pageId
+#     changes = @(@{
+#       field = "feed"
+#       value = @{
+#         item = "comment"; verb = "add"
+#         comment_id = "test-$(Get-Random)"; post_id = "<a real Post.ExternalPostId>"
+#         sender_id = "test-customer-psid"; sender_name = "Test Customer"
+#         message = "Is this available?"
+#         created_time = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()  # seconds, not milliseconds
+#       }
+#     })
+#   })
+# } | ConvertTo-Json -Depth 10 -Compress
+
+$keyBytes = [System.Text.Encoding]::UTF8.GetBytes($secret)
+$bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+$hmac = [System.Security.Cryptography.HMACSHA256]::new()
+$hmac.Key = $keyBytes
+$hash = $hmac.ComputeHash($bodyBytes)
 $signature = "sha256=" + ([System.BitConverter]::ToString($hash).Replace("-", "").ToLower())
 
 Invoke-RestMethod -Uri "http://localhost:5112/api/webhooks/meta" -Method Post `
@@ -267,13 +306,82 @@ Invoke-RestMethod -Uri "http://localhost:5112/api/webhooks/meta" -Method Post `
 ```
 
 A `Business` row with a matching `FacebookPageId` has to exist first (the connect flow in section
-4 of the `.http` file, or set it directly for a quick local check). Expect a new row in
-`conversations`, an inbound row in `messages`, and — with a `Gemini:ApiKey` configured — a cached
-draft on the conversation, all without touching a real Messenger account.
+4 of the `.http` file, or set it directly for a quick local check). For the Messenger event, expect
+a new row in `conversations`, an inbound row in `messages`, and — with a `Gemini:ApiKey`
+configured — a cached draft on the conversation. For the comment event, a `Post` with a matching
+`ExternalPostId` has to exist too; expect a new row in `comments`, real classification (`Intent`,
+`IntentConfidence`, `SuggestedReply`), and — if that post's `CommentAutoReplyEnabled` is on and the
+comment classifies as routine and confident — an attempted auto-post, which without a real Page
+falls back to `FlaggedForOwner` rather than losing the classification. All of this without
+touching a real Facebook account.
 
-**Genuinely unverifiable without one**: Meta actually delivering a live event to a public HTTPS
-callback URL, `pages_messaging` actually being granted through a real consent dialog, and a real
-Send API call reaching a real customer. No Facebook Page is connected at all as of this session.
+**Genuinely unverifiable without a live Page**: Meta actually delivering a live event to a public
+HTTPS callback URL, `pages_messaging`/`pages_manage_engagement` actually being granted through a
+real consent dialog, a real comment reply or restock DM landing on a real post/customer. No
+Facebook Page is connected at all as of this session.
+
+### Testing negotiation without a live Page
+
+Same Messenger DM webhook body as above, sent a few times in a row against a negotiable product,
+proves the whole decision path without touching Facebook: the floor is enforced in
+`NegotiationService`, in plain C#, never by the AI — see its class doc.
+
+**A pre-existing gap this surfaces, not something Phase 4 introduced**: nothing in this codebase
+ever links a `Conversation` to a `Product` — there's no product-identification step for an
+inbound DM, only for comments (via the Post it's on). `Conversation.ProductId` exists on the
+entity and `InboxService` reads it, but no ingest path sets it, so a fresh conversation from the
+webhook always drafts with negotiation unavailable ("this business does not negotiate prices").
+For local testing, set it directly:
+```sql
+UPDATE conversations SET "ProductId" = '<a real Product.Id>' WHERE "Id" = '<the conversation id>';
+```
+
+1. A product needs `NegotiationEnabled = true` and a floor (`PriceFloor` and/or
+   `MaxDiscountPercent`, set through `POST /api/products` in section 3 of the `.http` file), and
+   the signed-in business needs `Business.NegotiationEnabled = true` too (on by default) — both
+   switches have to be on, or the drafter is told not to negotiate at all.
+2. Send the Messenger DM webhook body from above with `message.text` set to a price push with no
+   number, e.g. `"Can you do a discount?"`. This creates the conversation with no product yet, so
+   link it with the SQL above, then call `POST /api/inbox/conversations/{id}/draft` to redraft.
+   With a `Gemini:ApiKey` configured, expect a new row in `negotiations` (`Status = Active`,
+   `RoundCount = 1`, `AiCounterOfferPrice` set below list price but at/above the floor — a real
+   run against a 1000/800 product returned exactly 950, the documented first-round 25% concession)
+   and the conversation's cached `suggestedReply` phrased around that counter-offer.
+3. Send the webhook again from the **same** `sender.id`, this time with a real number in the
+   text, e.g. `"Can you do 850 taka?"` — the product is already linked, so this one auto-drafts.
+   At/above the floor closes immediately (`Status = AgreedWithinBounds`, `AgreedPrice` set, same
+   negotiation row reused with `RoundCount` incremented, conversation goes to `AwaitingOwner`). A
+   number below the floor escalates immediately regardless of how many rounds came before
+   (`Status = EscalatedBelowFloor`, conversation's `requiresOwnerAttention` flips true, cached
+   reply is a warm holding message with no price stated) — check `GET /api/negotiations`
+   (section 10) to see it, then exercise `POST /api/negotiations/{id}/approve` (with or without a
+   custom `finalPrice`) or `/reject`. Both were run live: approve staged a real, naturally
+   phrased confirmation draft mentioning the approved price and cleared owner attention; reject
+   cleared owner attention with no price ever stated.
+
+**Genuinely unverifiable without a live Page**: same as above — a real negotiated price actually
+reaching a customer still needs the send path (`POST /api/inbox/conversations/{id}/reply`), which
+still needs a connected Page this project doesn't have.
+
+### Business Growth Analytics is rule-based, not a forecast
+
+No AI call, no Gemini key needed — `AnalyticsService` is plain aggregation over what the other
+modules already recorded (comments, conversations, negotiations, published posts), matching the
+concept note's own instruction to keep v1 rule-based rather than a forecasting model.
+
+`GET /api/analytics/summary` and `GET /api/analytics/products` (section 15) work on a completely
+empty business — they return all-zero/empty, not an error, so there is nothing to seed first. To
+see real numbers, run through sections 3, 8, and 10 first (a product, a comment on it, and a
+negotiation), then call analytics again — every call recomputes live and also upserts
+`product_engagement_stats`, so the persisted row is a readable cache of the last computation
+rather than something else depends on being fresh.
+
+**Stated honestly, the same way the concept note states its own limitations**: `SaleCount` and
+`InquiryToSaleRatio` only count negotiations that reached an agreed status
+(`AgreedWithinBounds`/`OwnerApproved`) — there is no Orders module in this build, so it is the only
+concrete "a deal actually closed" signal anywhere in the schema. A product that sells at list price
+with negotiation switched off will always show 0 sales here. This is a foundation to build an
+Orders module onto later, not a bug — see `AnalyticsService`'s class doc for the full reasoning.
 
 ### What none of this covers
 
@@ -307,7 +415,15 @@ the build reports MSB3277 assembly conflicts in `Dordam.Api` and `Dordam.Jobs`.
 3. Webhook receiver + Comment handling + Restock waitlist.
 4. Inbox handling.
 5. Negotiation.
-6. Analytics + dashboard aggregate.
+6. Business Growth Analytics (`AnalyticsService`/`AnalyticsController`, section 15 of the `.http`
+   file) — inquiry-to-sale ratio per product, stale inventory flags, negotiation patterns,
+   comment/inbox volume trends, all rule-based. The concept note's "Owner Dashboard" (one screen
+   combining pending approvals, flagged conversations, active negotiations, waitlist status, and
+   this growth snapshot) is left as a frontend composition concern — every piece it needs already
+   has its own endpoint (`GET /api/posts?status=AwaitingApproval`, `GET
+   /api/inbox/conversations?...`, `GET /api/negotiations?status=EscalatedBelowFloor`, `GET
+   /api/restock/pending`, and this module's `GET /api/analytics/summary`); this build does not add
+   a second backend endpoint that re-aggregates what those already expose.
 
 ## Frontend
 

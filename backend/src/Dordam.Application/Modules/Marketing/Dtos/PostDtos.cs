@@ -27,6 +27,18 @@ public class GenerateCaptionRequest
     public string Language { get; set; } = "banglish";
 }
 
+/// <summary>
+/// Turns comment auto-reply on or off for this specific post. Off by default even when set —
+/// only routine intents at sufficient confidence ever auto-post; see CommentService.
+/// </summary>
+public class SetCommentAutoReplyRequest
+{
+    public bool Enabled { get; set; }
+
+    [MaxLength(500)]
+    public string? Instructions { get; set; }
+}
+
 public class PostResponse
 {
     public Guid Id { get; set; }
@@ -58,6 +70,10 @@ public class PostResponse
     public string? ExternalPostId { get; set; }
 
     public string? FailureReason { get; set; }
+
+    public bool CommentAutoReplyEnabled { get; set; }
+
+    public string? CommentAutoReplyInstructions { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }
 

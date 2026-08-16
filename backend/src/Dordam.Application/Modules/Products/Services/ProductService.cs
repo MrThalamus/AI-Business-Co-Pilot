@@ -2,6 +2,7 @@ using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Products.Dtos;
+using Dordam.Application.Modules.Restock.Services;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Catalog;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,8 @@ namespace Dordam.Application.Modules.Products.Services;
 /// explicitly — the DbContext's global query filter does it, so a product belonging to another
 /// seller is simply not there to be found.
 /// </summary>
-public class ProductService(IDordamDbContext db, ITenantProvider tenant) : IProductService
+public class ProductService(
+    IDordamDbContext db, ITenantProvider tenant, IRestockService restock) : IProductService
 {
     private const int MaxPageSize = 100;
 
@@ -155,7 +157,7 @@ public class ProductService(IDordamDbContext db, ITenantProvider tenant) : IProd
         UpdateStockRequest request,
         CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<ProductResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
         }
@@ -179,14 +181,21 @@ public class ProductService(IDordamDbContext db, ITenantProvider tenant) : IProd
         product.StockQuantity = request.StockQuantity;
         product.StockStatus = request.StockStatus;
 
-        // Coming back into stock is the trigger the restock waitlist will hang off. Only the
-        // timestamp is recorded here; notifying the tagged inquirers is module 6's job.
-        if (wasUnavailable && request.StockStatus is StockStatus.InStock)
+        // Coming back into stock is the trigger the restock waitlist hangs off. Only staged here —
+        // Pending rows, not sent messages; sending is a separate, owner-triggered action.
+        var justRestocked = wasUnavailable && request.StockStatus is StockStatus.InStock;
+
+        if (justRestocked)
         {
             product.LastRestockedAtUtc = DateTimeOffset.UtcNow;
         }
 
         await db.SaveChangesAsync(ct);
+
+        if (justRestocked)
+        {
+            await restock.PrepareNotificationsAsync(businessId, product.Id, ct);
+        }
 
         return Result<ProductResponse>.Success(ToResponse(product));
     }

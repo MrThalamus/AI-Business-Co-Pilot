@@ -57,5 +57,15 @@ public class Post : BaseEntity, ITenantOwned
 
     public string? FailureReason { get; set; }
 
+    // --- comment auto-reply, configured per post ---
+    // Off by default. Even when on, only routine intents (price/availability/delivery/order) at
+    // sufficient confidence ever auto-post — a complaint or anything ambiguous always flags for
+    // the owner regardless of this setting. See CommentService for the actual gate.
+
+    public bool CommentAutoReplyEnabled { get; set; }
+
+    /// <summary>Optional guidance folded into the classification prompt for this post's comments.</summary>
+    public string? CommentAutoReplyInstructions { get; set; }
+
     public ICollection<Comment> Comments { get; set; } = [];
 }
