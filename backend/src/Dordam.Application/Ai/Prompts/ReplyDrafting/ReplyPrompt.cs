@@ -27,6 +27,15 @@ public static class ReplyPrompt
         Never invent facts. No price, stock, size, delivery time, discount, or promise that was not
         given to you. If the product is unknown, do not guess what is being discussed.
 
+        When no specific product is linked to this thread, you may be given a numbered list of this
+        shop's products (names only). If the customer's message clearly names or describes one of
+        them, set identifiedProductNumber to that number — but this is identification only, not an
+        answer: you still know nothing about that product's real price or stock, so keep the reply
+        itself to acknowledging what they asked about, never stating a price or availability for it.
+        A second step will re-draft the actual answer once that product's real details are looked
+        up. Leave identifiedProductNumber at 0 when no list was given, nothing matches, or you are
+        not reasonably confident.
+
         Price negotiation is handled separately from everything else in this prompt. If the
         customer is proposing a price, asking for a discount, or asking "can you do X" about the
         price, set isPriceNegotiation to true and extract the number they stated into
@@ -81,6 +90,16 @@ public static class ReplyPrompt
         else
         {
             sb.AppendLine("No specific product is linked to this thread.");
+
+            if (request.Catalog is { Count: > 0 } catalog)
+            {
+                sb.AppendLine("This shop's products (identify a match by number, if any — see instructions):");
+
+                for (var i = 0; i < catalog.Count; i++)
+                {
+                    sb.AppendLine($"{i + 1}. {catalog[i].Name}");
+                }
+            }
         }
 
         sb.AppendLine(
@@ -160,11 +179,18 @@ public static class ReplyPrompt
                     ["description"] =
                         "The number the customer stated, if any. 0 when no figure was given.",
                 },
+                ["identifiedProductNumber"] = new Dictionary<string, object>
+                {
+                    ["type"] = "integer",
+                    ["description"] =
+                        "1-based number of the matching product from the given list, if confident. "
+                            + "0 when no list was given, nothing matches, or unsure.",
+                },
             },
             ["required"] = new[]
             {
                 "reply", "confidence", "requiresEscalation", "escalationReason", "language",
-                "isPriceNegotiation", "customerOfferPrice",
+                "isPriceNegotiation", "customerOfferPrice", "identifiedProductNumber",
             },
             ["additionalProperties"] = false,
         };

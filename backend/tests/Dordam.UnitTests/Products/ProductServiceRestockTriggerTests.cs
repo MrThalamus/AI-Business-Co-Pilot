@@ -12,8 +12,9 @@ namespace Dordam.UnitTests.Products;
 
 /// <summary>
 /// Only the restock trigger — ProductService's own CRUD/validation isn't the point here. This
-/// pins down that PrepareNotificationsAsync fires on the specific OutOfStock → InStock edge, not
-/// on any other stock edit.
+/// pins down that PrepareNotificationsAsync AND SendPendingNotificationsAsync both fire on the
+/// specific OutOfStock → InStock edge (notifications auto-send on restock, by explicit owner
+/// choice — see ProductService.UpdateStockAsync), and neither fires on any other stock edit.
 /// </summary>
 public class ProductServiceRestockTriggerTests : IDisposable
 {
@@ -55,13 +56,15 @@ public class ProductServiceRestockTriggerTests : IDisposable
     }
 
     [Fact]
-    public async Task OutOfStock_to_InStock_triggers_preparation()
+    public async Task OutOfStock_to_InStock_triggers_preparation_and_an_immediate_send()
     {
         await _service.UpdateStockAsync(
             _productId, new UpdateStockRequest { StockQuantity = 5, StockStatus = StockStatus.InStock });
 
         Assert.Equal(1, _restock.CallCount);
         Assert.Equal(_productId, _restock.LastProductId);
+        Assert.Equal(1, _restock.SendCallCount);
+        Assert.Equal(_productId, _restock.LastSendProductId);
     }
 
     [Fact]
@@ -70,11 +73,13 @@ public class ProductServiceRestockTriggerTests : IDisposable
         await _service.UpdateStockAsync(
             _productId, new UpdateStockRequest { StockQuantity = 5, StockStatus = StockStatus.InStock });
         _restock.CallCount = 0;
+        _restock.SendCallCount = 0;
 
         await _service.UpdateStockAsync(
             _productId, new UpdateStockRequest { StockQuantity = 3, StockStatus = StockStatus.InStock });
 
         Assert.Equal(0, _restock.CallCount);
+        Assert.Equal(0, _restock.SendCallCount);
     }
 
     [Fact]
@@ -83,11 +88,13 @@ public class ProductServiceRestockTriggerTests : IDisposable
         await _service.UpdateStockAsync(
             _productId, new UpdateStockRequest { StockQuantity = 5, StockStatus = StockStatus.InStock });
         _restock.CallCount = 0;
+        _restock.SendCallCount = 0;
 
         await _service.UpdateStockAsync(
             _productId, new UpdateStockRequest { StockQuantity = 0, StockStatus = StockStatus.OutOfStock });
 
         Assert.Equal(0, _restock.CallCount);
+        Assert.Equal(0, _restock.SendCallCount);
     }
 
     public void Dispose()
@@ -108,6 +115,10 @@ public class ProductServiceRestockTriggerTests : IDisposable
 
         public Guid LastProductId { get; private set; }
 
+        public int SendCallCount { get; set; }
+
+        public Guid LastSendProductId { get; private set; }
+
         public Task PrepareNotificationsAsync(Guid businessId, Guid productId, CancellationToken ct = default)
         {
             CallCount++;
@@ -125,7 +136,13 @@ public class ProductServiceRestockTriggerTests : IDisposable
             throw new NotSupportedException();
 
         public Task<Dordam.Application.Common.Models.Result<Application.Modules.Restock.Dtos.NotifyResultResponse>>
-            SendPendingNotificationsAsync(Guid productId, CancellationToken ct = default) =>
-            throw new NotSupportedException();
+            SendPendingNotificationsAsync(Guid productId, CancellationToken ct = default)
+        {
+            SendCallCount++;
+            LastSendProductId = productId;
+
+            return Task.FromResult(Dordam.Application.Common.Models.Result<Application.Modules.Restock.Dtos.NotifyResultResponse>
+                .Success(new Application.Modules.Restock.Dtos.NotifyResultResponse { Sent = 0, Failed = 0 }));
+        }
     }
 }

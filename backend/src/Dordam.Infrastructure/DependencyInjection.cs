@@ -127,6 +127,9 @@ public static class DependencyInjection
         services.AddHttpClient<IPageDirectory, GraphPageDirectory>(client =>
             client.Timeout = TimeSpan.FromSeconds(30));
 
+        services.AddHttpClient<IPageWebhookSubscriber, GraphPageWebhookSubscriber>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
         services.AddHttpClient<IMessengerClient, GraphMessengerClient>(client =>
             client.Timeout = TimeSpan.FromSeconds(30));
 

@@ -35,6 +35,7 @@ public class FacebookConnectService(
     ITokenProtector tokenProtector,
     IFacebookOAuthClient oauth,
     IPageDirectory pageDirectory,
+    IPageWebhookSubscriber webhookSubscriber,
     IFacebookConnectSettings settings,
     TimeProvider clock,
     ILogger<FacebookConnectService> logger) : IFacebookConnectService
@@ -368,6 +369,17 @@ public class FacebookConnectService(
         await ClearHandshakesAsync(businessId, ct);
 
         await db.SaveChangesAsync(ct);
+
+        // Best-effort on purpose: the Page is validly connected for publishing either way. Without
+        // this call Meta simply never delivers comment/message events for it — a real gap, but not
+        // one that should undo a connection that otherwise succeeded.
+        if (!await webhookSubscriber.SubscribeAsync(chosen.Id, chosen.AccessToken, ct))
+        {
+            logger.LogWarning(
+                "Business {BusinessId}'s Page {PageId} connected, but webhook subscription failed — "
+                    + "comments and messages will not reach the inbox until this is retried.",
+                businessId, chosen.Id);
+        }
 
         logger.LogInformation(
             "Business {BusinessId} connected Facebook Page {PageId}.", businessId, chosen.Id);

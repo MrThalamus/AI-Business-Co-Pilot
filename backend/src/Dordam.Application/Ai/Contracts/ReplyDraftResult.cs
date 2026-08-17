@@ -40,4 +40,14 @@ public class ReplyDraftResult
     /// given. Only meaningful when <see cref="IsPriceNegotiation"/> is true.
     /// </summary>
     public decimal? CustomerOfferPrice { get; set; }
+
+    /// <summary>
+    /// 1-based position in <see cref="ReplyDraftRequest.Catalog"/> the model matched the customer's
+    /// message to, or null for no match / no catalog offered / not confident. A number, not a
+    /// product id — the model never sees or states a real product id, price, or stock fact here;
+    /// the caller resolves this back to an actual <c>Product</c> and re-drafts with its verified
+    /// details before anything reaches the customer. Only meaningful when the request carried a
+    /// non-empty <see cref="ReplyDraftRequest.Catalog"/>.
+    /// </summary>
+    public int? IdentifiedProductNumber { get; set; }
 }

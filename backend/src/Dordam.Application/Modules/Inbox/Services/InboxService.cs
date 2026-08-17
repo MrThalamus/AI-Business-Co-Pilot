@@ -180,10 +180,26 @@ public class InboxService(
 
         // Product-level override + a floor actually set — matches Product.GetEffectiveFloor()'s own
         // notion of "can this product negotiate at all," not just the business-wide switch.
-        var negotiationEnabled = business.NegotiationEnabled
-            && conversation.Product is not null
-            && conversation.Product.NegotiationEnabled
-            && conversation.Product.GetEffectiveFloor() is not null;
+        bool EffectiveNegotiationEnabled() =>
+            business.NegotiationEnabled
+                && conversation.Product is not null
+                && conversation.Product.NegotiationEnabled
+                && conversation.Product.GetEffectiveFloor() is not null;
+
+        // Offered only when nothing is linked yet — a compact, numbered, price/stock-free list so
+        // the model can identify which product the customer means without ever being handed a fact
+        // to get wrong about it. See ReplyDraftRequest.Catalog's doc for the two-call design this
+        // feeds into.
+        IReadOnlyList<CatalogEntry>? catalog = null;
+
+        if (conversation.Product is null)
+        {
+            catalog = await db.Products.AsNoTracking()
+                .OrderByDescending(p => p.Id)
+                .Take(30)
+                .Select(p => new CatalogEntry(p.Id, p.Name))
+                .ToListAsync(ct);
+        }
 
         ReplyDraftResult draft;
 
@@ -198,10 +214,11 @@ public class InboxService(
                     InStock: conversation.Product is null
                         ? null
                         : conversation.Product.StockStatus == StockStatus.InStock,
-                    NegotiationEnabled: negotiationEnabled,
+                    NegotiationEnabled: EffectiveNegotiationEnabled(),
                     CustomerMessageText: latestInbound.Text,
                     OwnerStyleSamples: styleSamples,
-                    PreferredLanguage: "banglish"),
+                    PreferredLanguage: "banglish",
+                    Catalog: catalog is { Count: > 0 } ? catalog : null),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -213,9 +230,50 @@ public class InboxService(
                 "The reply service is not available right now. Try again in a moment.");
         }
 
+        // The model only ever returns a position in the list it was given — resolved here against
+        // the real catalog, never trusted as a fact about the product itself. A match links the
+        // thread going forward and triggers one re-draft with that product's verified price/stock,
+        // so the reply the owner actually sees is checked against the database, not guessed.
+        if (catalog is not null
+            && draft.IdentifiedProductNumber is { } number
+            && number >= 1
+            && number <= catalog.Count)
+        {
+            var identifiedProduct = await db.Products
+                .FirstOrDefaultAsync(p => p.Id == catalog[number - 1].Id, ct);
+
+            if (identifiedProduct is not null)
+            {
+                conversation.Product = identifiedProduct;
+                conversation.ProductId = identifiedProduct.Id;
+
+                try
+                {
+                    draft = await replyDrafter.DraftAsync(
+                        new ReplyDraftRequest(
+                            BusinessName: business.BusinessName,
+                            ProductName: identifiedProduct.Name,
+                            ProductDescription: identifiedProduct.Description,
+                            Price: identifiedProduct.Price,
+                            InStock: identifiedProduct.StockStatus == StockStatus.InStock,
+                            NegotiationEnabled: EffectiveNegotiationEnabled(),
+                            CustomerMessageText: latestInbound.Text,
+                            OwnerStyleSamples: styleSamples,
+                            PreferredLanguage: "banglish"),
+                        ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Best-effort: the product link itself is still worth keeping even if the
+                    // re-draft with real details failed — the first, identification-only draft
+                    // (which never stated a price or stock fact) is what the owner sees instead.
+                }
+            }
+        }
+
         // A negotiation flag with no eligible product means the model didn't follow instructions —
         // fall through to the ordinary path rather than trusting it into NegotiationService.
-        if (draft.IsPriceNegotiation && negotiationEnabled && conversation.Product is not null)
+        if (draft.IsPriceNegotiation && conversation.Product is not null && EffectiveNegotiationEnabled())
         {
             NegotiationTurnResult turn;
 

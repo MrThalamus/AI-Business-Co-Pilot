@@ -336,6 +336,98 @@ public class InboxServiceTests : IDisposable
         Assert.Equal("Sorry, this one is fixed price.", result.Value!.SuggestedReply);
     }
 
+    // --- product identification from an unlinked DM ---------------------------------------
+
+    [Fact]
+    public async Task An_unlinked_conversation_offers_a_catalog_and_a_confident_match_links_and_redrafts()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Ei jinis ta ki available?");
+
+        var product = new Product { BusinessId = BusinessA, Name = "Blue Kurti", Price = 900m, StockStatus = StockStatus.InStock };
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+
+        _drafter.ThenReturn.Enqueue(new ReplyDraftResult
+        {
+            Reply = "Kon product er kotha bolchen, ektu bolben?",
+            Confidence = 0.6,
+            IdentifiedProductNumber = 1,
+        });
+        _drafter.ThenReturn.Enqueue(new ReplyDraftResult
+        {
+            Reply = "Ji, Blue Kurti ekhon stock e ache. Price ৳900.",
+            Confidence = 0.95,
+        });
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, _drafter.Requests.Count);
+        Assert.NotNull(_drafter.Requests[0].Catalog);
+        Assert.Null(_drafter.Requests[1].Catalog); // second call already has a real product, no catalog needed
+        Assert.Equal(product.Id, result.Value!.ProductId);
+        Assert.Equal("Blue Kurti", result.Value.ProductName);
+        Assert.Equal("Ji, Blue Kurti ekhon stock e ache. Price ৳900.", result.Value.SuggestedReply);
+    }
+
+    [Fact]
+    public async Task No_catalog_match_leaves_the_conversation_unlinked_and_keeps_the_first_draft()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Kichu jiggasa korte chai.");
+
+        _db.Products.Add(new Product { BusinessId = BusinessA, Name = "Blue Kurti", Price = 900m, StockStatus = StockStatus.InStock });
+        await _db.SaveChangesAsync();
+
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Ji bolun, kivabe shahajjo korte pari?",
+            Confidence = 0.7,
+            IdentifiedProductNumber = null,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(_drafter.Requests); // no confident match — no second call
+        Assert.Null(result.Value!.ProductId);
+        Assert.Equal("Ji bolun, kivabe shahajjo korte pari?", result.Value.SuggestedReply);
+    }
+
+    [Fact]
+    public async Task An_already_linked_conversation_is_never_offered_a_catalog()
+    {
+        // Negotiation disabled so this exercises only the identification path, not the
+        // negotiation branch — the product being linked from the start is what matters here.
+        var id = await SeedNegotiableConversationAsync(BusinessA, productNegotiationEnabled: false);
+
+        _drafter.Next = new ReplyDraftResult { Reply = "reply", Confidence = 0.9 };
+
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Null(_drafter.Requests[0].Catalog);
+    }
+
+    [Fact]
+    public async Task An_out_of_range_identified_number_is_ignored_rather_than_crashing()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _db.Products.Add(new Product { BusinessId = BusinessA, Name = "Blue Kurti", Price = 900m, StockStatus = StockStatus.InStock });
+        await _db.SaveChangesAsync();
+
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "fallback reply",
+            Confidence = 0.8,
+            IdentifiedProductNumber = 99, // far beyond the 1-product catalog
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(_drafter.Requests);
+        Assert.Null(result.Value!.ProductId);
+    }
+
     // --- sending -------------------------------------------------------------------------
 
     [Fact]
@@ -494,11 +586,22 @@ public class InboxServiceTests : IDisposable
     {
         public ReplyDraftResult Next { get; set; } = new() { Reply = "default", Confidence = 0.9 };
 
+        /// <summary>
+        /// Dequeued in order before falling back to <see cref="Next"/> — lets a test script the
+        /// two-call product-identification sequence (identification-only, then the real re-draft)
+        /// without every other single-call test needing to know this queue exists.
+        /// </summary>
+        public Queue<ReplyDraftResult> ThenReturn { get; } = new();
+
+        public List<ReplyDraftRequest> Requests { get; } = [];
+
         public bool ThrowOnNextCall { get; set; }
 
         public Task<ReplyDraftResult> DraftAsync(
             ReplyDraftRequest request, CancellationToken ct = default)
         {
+            Requests.Add(request);
+
             if (ThrowOnNextCall)
             {
                 ThrowOnNextCall = false;
@@ -506,7 +609,7 @@ public class InboxServiceTests : IDisposable
                 throw new InvalidOperationException("Simulated provider failure.");
             }
 
-            return Task.FromResult(Next);
+            return Task.FromResult(ThenReturn.Count > 0 ? ThenReturn.Dequeue() : Next);
         }
     }
 

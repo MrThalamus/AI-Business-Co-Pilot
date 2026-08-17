@@ -181,8 +181,7 @@ public class ProductService(
         product.StockQuantity = request.StockQuantity;
         product.StockStatus = request.StockStatus;
 
-        // Coming back into stock is the trigger the restock waitlist hangs off. Only staged here —
-        // Pending rows, not sent messages; sending is a separate, owner-triggered action.
+        // Coming back into stock is the trigger the restock waitlist hangs off.
         var justRestocked = wasUnavailable && request.StockStatus is StockStatus.InStock;
 
         if (justRestocked)
@@ -195,6 +194,13 @@ public class ProductService(
         if (justRestocked)
         {
             await restock.PrepareNotificationsAsync(businessId, product.Id, ct);
+
+            // Auto-send immediately on restock, by explicit owner choice — the one deliberate
+            // exception to this codebase's usual "nothing sends without a separate click" pattern.
+            // Best-effort: a disconnected Page or a per-recipient send failure must not block the
+            // stock update itself. RestockController's manual /notify endpoint still exists for
+            // anyone who joins the waitlist after this point, or if this pass could not reach them.
+            await restock.SendPendingNotificationsAsync(product.Id, ct);
         }
 
         return Result<ProductResponse>.Success(ToResponse(product));

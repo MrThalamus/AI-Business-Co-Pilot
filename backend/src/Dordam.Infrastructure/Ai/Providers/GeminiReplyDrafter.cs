@@ -145,6 +145,12 @@ public class GeminiReplyDrafter(
             result.CustomerOfferPrice = null;
         }
 
+        // Same 0-sentinel convention as CustomerOfferPrice — "no match" rather than "matched item 0".
+        if (result.IdentifiedProductNumber == 0)
+        {
+            result.IdentifiedProductNumber = null;
+        }
+
         logger.LogInformation(
             "Drafted a {Language} reply with {Prompt} via Gemini (escalate: {Escalate}).",
             result.Language,

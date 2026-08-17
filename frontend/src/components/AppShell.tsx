@@ -1,7 +1,12 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import * as integrationsApi from '@/lib/api/integrations';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { readStoredAuth } from '@/lib/auth/token';
 
 const nav = [
   { label: 'Overview', href: '/overview', icon: '⌂' },
@@ -17,28 +22,110 @@ const nav = [
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { business, logout } = useAuth();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  // Client-side route guard: this backend hands out a bearer token, not an httpOnly cookie, so
+  // there is nothing for server-side middleware to check — the guard has to live here instead.
+  //
+  // Checks readStoredAuth() directly rather than trusting the `business` value the useSyncExternalStore
+  // hook closed over: Facebook's OAuth redirect lands here via a hard, full-page navigation (fresh
+  // hydration, not a client-side transition), and the hook's SSR snapshot is always null — a stale
+  // read from that render pass could fire this redirect even though localStorage already has a
+  // valid token, bouncing a genuinely signed-in owner back to /login mid-connect.
+  useEffect(() => {
+    if (!readStoredAuth()) {
+      router.replace('/login');
+    }
+  }, [business, router]);
+
+  const connectionQuery = useQuery({
+    queryKey: ['facebook-connection'],
+    queryFn: integrationsApi.getConnectionStatus,
+    enabled: !!business,
+  });
+
+  if (!business) {
+    return null;
+  }
+
+  const initials = business.ownerName
+    .split(' ')
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  const connection = connectionQuery.data;
+
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {isMenuOpen && <div className="sidebar-backdrop" onClick={() => setIsMenuOpen(false)} />}
+      <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">C</div>
           <div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div>
+          <button
+            type="button"
+            className="icon-button sidebar-close"
+            aria-label="Close menu"
+            onClick={() => setIsMenuOpen(false)}
+            style={{ marginLeft: 'auto' }}
+          >
+            ✕
+          </button>
         </div>
         <div className="nav-section">Workspace</div>
         {nav.map((item) => {
           const active = pathname === item.href || pathname.startsWith(item.href + '/');
-          return <Link className={`nav-item ${active ? 'active' : ''}`} href={item.href} key={item.href}><span className="nav-icon">{item.icon}</span>{item.label}</Link>;
+          return (
+            <Link
+              className={`nav-item ${active ? 'active' : ''}`}
+              href={item.href}
+              key={item.href}
+              onClick={() => setIsMenuOpen(false)}
+            >
+              <span className="nav-icon">{item.icon}</span>{item.label}
+            </Link>
+          );
         })}
         <div className="nav-section">Account</div>
-        <Link className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`} href="/settings"><span className="nav-icon">⚙</span>Settings</Link>
+        <Link
+          className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}
+          href="/settings"
+          onClick={() => setIsMenuOpen(false)}
+        >
+          <span className="nav-icon">⚙</span>Settings
+        </Link>
         <div className="sidebar-bottom">
-          <div className="connection"><div className="connection-row"><span className="dot"/> Facebook Page connected</div><small>Urban Loom · Connected 2m ago</small></div>
-          <div className="user-mini"><div className="avatar">SA</div><div><div className="user-name">Seller Admin</div><div className="user-role">Business owner</div></div></div>
+          <div className="connection">
+            <div className="connection-row">
+              <span className="dot" style={{ background: connection?.connected ? '#22c55e' : '#9ca3af' }} />
+              {connection?.connected ? 'Facebook Page connected' : 'No Facebook Page connected'}
+            </div>
+            <small>{connection?.connected ? connection.pageName : 'Connect a Page in Settings'}</small>
+          </div>
+          <div className="user-mini">
+            <div className="avatar">{initials || 'SA'}</div>
+            <div><div className="user-name">{business.ownerName}</div><div className="user-role">{business.businessName}</div></div>
+            <button className="icon-button" aria-label="Sign out" onClick={logout} style={{ marginLeft: 'auto' }}>⎋</button>
+          </div>
         </div>
       </aside>
       <main className="main">
         <header className="topbar">
-          <div><div className="page-kicker">Urban Loom · AI Operations</div><h1 className="page-title">{titleFor(pathname)}</h1></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button
+              type="button"
+              className="icon-button menu-toggle"
+              aria-label="Open menu"
+              onClick={() => setIsMenuOpen(true)}
+            >
+              ☰
+            </button>
+            <div><div className="page-kicker">{business.businessName} · AI Operations</div><h1 className="page-title">{titleFor(pathname, business.ownerName)}</h1></div>
+          </div>
           <div className="top-actions"><input className="search" placeholder="Search products, customers..."/><button className="icon-button" aria-label="Notifications">♢</button><button className="icon-button" aria-label="Help">?</button></div>
         </header>
         {children}
@@ -47,8 +134,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function titleFor(path: string) {
-  if (path.startsWith('/overview')) return 'Good morning, Samira';
+function titleFor(path: string, ownerName: string) {
+  if (path.startsWith('/overview')) return `Good to see you, ${ownerName.split(' ')[0]}`;
   if (path.startsWith('/inbox')) return 'Unified Inbox';
   if (path.startsWith('/comments')) return 'Comment Handling';
   if (path.startsWith('/approvals')) return 'Pending Approvals';

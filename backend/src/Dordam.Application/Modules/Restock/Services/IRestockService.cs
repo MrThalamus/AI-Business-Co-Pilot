@@ -11,8 +11,9 @@ public interface IRestockService
 {
     /// <summary>
     /// Stages a Pending notification for every waitlisted contact who hasn't been notified yet.
-    /// Called by ProductService when stock transitions OutOfStock → InStock. Does not send
-    /// anything — that is a separate, owner-triggered action.
+    /// Called by ProductService when stock transitions OutOfStock → InStock, immediately followed
+    /// by <see cref="SendPendingNotificationsAsync"/> in that same transition — see
+    /// ProductService.UpdateStockAsync for why sending is auto-triggered here specifically.
     /// </summary>
     Task PrepareNotificationsAsync(Guid businessId, Guid productId, CancellationToken ct = default);
 
@@ -21,7 +22,11 @@ public interface IRestockService
 
     Task<Result<IReadOnlyList<PendingRestockResponse>>> GetPendingAsync(CancellationToken ct = default);
 
-    /// <summary>The owner's explicit action: actually sends every Pending notification for a product.</summary>
+    /// <summary>
+    /// Sends every Pending notification for a product. Called automatically right after a restock
+    /// (see PrepareNotificationsAsync's doc), and also exposed as an explicit owner action
+    /// (RestockController's /notify) for anyone who joins the waitlist afterward or was missed.
+    /// </summary>
     Task<Result<NotifyResultResponse>> SendPendingNotificationsAsync(
         Guid productId, CancellationToken ct = default);
 }

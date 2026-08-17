@@ -44,6 +44,11 @@ public class MetaOptions
         // Comment moderation (reply/hide/delete on Page posts and comments) — distinct from
         // pages_manage_posts, which only covers creating/editing posts.
         "pages_manage_engagement",
+
+        // Required to subscribe the Page to this app's webhook (POST /{page-id}/subscribed_apps —
+        // see IPageWebhookSubscriber) — without it Meta accepts the connection but never actually
+        // delivers comment/message events for the Page.
+        "pages_manage_metadata",
     ];
 
     /// <summary>

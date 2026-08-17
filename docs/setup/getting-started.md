@@ -64,6 +64,52 @@ dotnet run
 The default profile is `http`, so this listens on **`http://localhost:5112`**. Swagger UI is at
 `/swagger`.
 
+## Team collaboration (shared Supabase database)
+
+Once the backend owner switches `ConnectionStrings:Default` from local PostgreSQL to a
+Supabase Postgres instance, both people on the team run the backend locally with `dotnet
+run`, and both local instances hit the **same** shared Supabase database. Nothing about the
+frontend changes here — it already only talks to the backend over HTTP
+(`frontend/src/lib/api/client.ts`), never to a database directly.
+
+Two things need discipline once you're both pushing to the same repo against one shared
+database: migrations, and the connection string itself.
+
+### Connection string — per person, never committed
+
+Same convention as local Postgres, just pointed at Supabase's **direct connection**
+(port 5432, not the 6543 PgBouncer pooler — migrations need the direct connection, so using
+it everywhere keeps one connection string instead of two):
+
+```
+cd backend/src/Dordam.Api
+dotnet user-secrets set "ConnectionStrings:Default" "<Supabase direct connection string>"
+```
+
+Everyone on the team runs this once, with the same shared connection string, so their local
+`dotnet run` serves the same data. The string itself is shared out-of-band — Supabase
+dashboard invite, a DM, whatever — **never** through a commit, PR description, or issue
+comment. `appsettings.json` ships the connection string empty on purpose; that does not
+change.
+
+### Migrations — one owner, for now
+
+Only the backend owner creates and applies migrations:
+
+```
+cd backend
+$env:DORDAM_DB = "<same Supabase direct connection string>"
+dotnet ef database update --project src/Dordam.Infrastructure --startup-project src/Dordam.Infrastructure
+```
+
+Anyone not creating/applying migrations only ever needs the `user-secrets set` step above —
+never `DORDAM_DB`, never a `dotnet ef` command. This is what keeps two people from racing
+migrations against one shared database: as long as only one person runs `dotnet ef
+migrations add`/`database update`, there's no scenario where two migrations both try to
+move the same schema state. If backend changes are ever needed by whoever isn't the backend
+owner, that goes through the owner (a request, or a reviewed PR) rather than a second person
+adding a migration directly.
+
 ## Verifying it works
 
 Five layers, cheapest first. Each one catches something the layer before it cannot, and each is

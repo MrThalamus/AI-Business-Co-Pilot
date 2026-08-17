@@ -30,6 +30,7 @@ public class FacebookConnectTests : IDisposable
     private readonly IOAuthStateProtector _stateProtector;
     private readonly FakeOAuthClient _oauth = new();
     private readonly FakePageDirectory _pages = new();
+    private readonly FakeWebhookSubscriber _webhookSubscriber = new();
     private readonly FakeTimeProvider _clock = new(DateTimeOffset.Parse("2026-08-14T10:00:00Z"));
 
     public FacebookConnectTests()
@@ -72,6 +73,7 @@ public class FacebookConnectTests : IDisposable
             new FakeTokenProtector(),
             _oauth,
             _pages,
+            _webhookSubscriber,
             new FixedSettings(),
             _clock,
             NullLogger<FacebookConnectService>.Instance);
@@ -537,6 +539,17 @@ public class FacebookConnectTests : IDisposable
         public Task<PermissionCheckResult> CheckGrantedPermissionsAsync(
             string userAccessToken, CancellationToken ct = default) =>
             Task.FromResult(new PermissionCheckResult(true, MissingScopes, null, false));
+    }
+
+    /// <summary>
+    /// Always succeeds — the webhook subscription is best-effort by design (see
+    /// IPageWebhookSubscriber's class doc), so no connect test needs it to do anything but exist.
+    /// </summary>
+    private sealed class FakeWebhookSubscriber : IPageWebhookSubscriber
+    {
+        public Task<bool> SubscribeAsync(
+            string pageId, string pageAccessToken, CancellationToken ct = default) =>
+            Task.FromResult(true);
     }
 
     private sealed class FakePageDirectory : IPageDirectory

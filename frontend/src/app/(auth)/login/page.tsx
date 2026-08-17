@@ -1,2 +1,85 @@
+'use client';
+
 import Link from 'next/link';
-export default function Login(){return <div className="card" style={{width:'100%',maxWidth:420,padding:28}}><div className="brand" style={{padding:0,marginBottom:25}}><div className="brand-mark">C</div><div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div></div><h1 style={{fontSize:22,margin:'0 0 6px'}}>Welcome back</h1><p className="muted" style={{fontSize:11}}>Run your business operations from one place.</p><div className="field" style={{marginTop:20}}><label>Email</label><input placeholder="you@example.com"/></div><div className="field" style={{marginTop:12}}><label>Password</label><input type="password" placeholder="••••••••"/></div><Link href="/overview" className="btn btn-primary" style={{display:'block',textAlign:'center',marginTop:16,textDecoration:'none'}}>Sign in</Link><div style={{textAlign:'center',marginTop:14}}><span className="muted" style={{fontSize:10}}>New seller? </span><Link href="/connect-facebook" style={{fontSize:10,color:'#5149db'}}>Connect your Page</Link></div></div>}
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { ApiError } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth/AuthProvider';
+
+export default function Login() {
+  const { login } = useAuth();
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+
+    try {
+      await login({ email, password });
+      router.push('/overview');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not sign in. Try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="card" style={{ width: '100%', maxWidth: 420, padding: 28 }}>
+      <div className="brand" style={{ padding: 0, marginBottom: 25 }}>
+        <div className="brand-mark">C</div>
+        <div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div>
+      </div>
+      <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>Welcome back</h1>
+      <p className="muted" style={{ fontSize: 11 }}>Run your business operations from one place.</p>
+
+      <form onSubmit={handleSubmit}>
+        <div className="field" style={{ marginTop: 20 }}>
+          <label>Email</label>
+          <input
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+        </div>
+        <div className="field" style={{ marginTop: 12 }}>
+          <label>Password</label>
+          <input
+            type="password"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+
+        {error && (
+          <div className="alert" style={{ marginTop: 12, color: '#b91c1c' }}>
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          className="btn btn-primary"
+          style={{ display: 'block', width: '100%', textAlign: 'center', marginTop: 16 }}
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+
+      <div style={{ textAlign: 'center', marginTop: 14 }}>
+        <span className="muted" style={{ fontSize: 10 }}>New seller? </span>
+        <Link href="/register" style={{ fontSize: 10, color: '#5149db' }}>Create an account</Link>
+      </div>
+    </div>
+  );
+}

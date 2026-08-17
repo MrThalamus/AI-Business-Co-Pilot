@@ -24,6 +24,14 @@ public interface IReplyDrafter
 /// <param name="CustomerMessageText">The one message being replied to. Never the thread history.</param>
 /// <param name="OwnerStyleSamples">Short samples of how the owner actually writes.</param>
 /// <param name="PreferredLanguage">bangla, banglish, or english.</param>
+/// <param name="Catalog">
+/// Offered only when no product is already linked to this thread — a compact, numbered list
+/// (name only, never price or stock) so the model can identify which product the customer's
+/// message is about. It answers with a number, never a fact about that product: the caller
+/// resolves the number to a real <see cref="Dordam.Domain.Modules.Catalog.Product"/> and, when one
+/// matches, makes a second call with that product's verified details before anything about price
+/// or stock reaches the customer.
+/// </param>
 public record ReplyDraftRequest(
     string BusinessName,
     string? ProductName,
@@ -33,4 +41,8 @@ public record ReplyDraftRequest(
     bool NegotiationEnabled,
     string CustomerMessageText,
     IReadOnlyList<string> OwnerStyleSamples,
-    string PreferredLanguage);
+    string PreferredLanguage,
+    IReadOnlyList<CatalogEntry>? Catalog = null);
+
+/// <summary>One entry in the compact catalog offered for product identification.</summary>
+public record CatalogEntry(Guid Id, string Name);
