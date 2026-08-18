@@ -106,6 +106,8 @@ export interface LoginRequest {
   password: string;
 }
 
+export type AiLanguage = 'bangla' | 'banglish' | 'english';
+
 export interface BusinessProfileResponse {
   id: string;
   email: string;
@@ -118,6 +120,11 @@ export interface BusinessProfileResponse {
   facebookConnected: boolean;
   facebookPageName: string | null;
   styleCalibrated: boolean;
+  preferredLanguage: AiLanguage;
+}
+
+export interface UpdatePreferredLanguageRequest {
+  preferredLanguage: AiLanguage;
 }
 
 export interface AuthResponse {
@@ -199,7 +206,7 @@ export interface PostResponse {
 }
 
 export interface GenerateCaptionRequest {
-  language?: 'banglish' | 'bangla' | 'english';
+  language?: AiLanguage | null;
 }
 
 export interface ApprovePostRequest {
@@ -280,6 +287,10 @@ export interface SendReplyRequest {
   text: string;
 }
 
+export interface GenerateDraftRequest {
+  language?: AiLanguage | null;
+}
+
 // --- comments ---
 
 export interface CommentResponse {
@@ -301,6 +312,10 @@ export interface CommentResponse {
 
 export interface PostCommentReplyRequest {
   text: string;
+}
+
+export interface ReclassifyCommentRequest {
+  language?: AiLanguage | null;
 }
 
 // --- restock ---
@@ -366,6 +381,7 @@ export interface NegotiationResponse {
 
 export interface ApproveNegotiationRequest {
   finalPrice?: number | null;
+  language?: AiLanguage | null;
 }
 
 export interface RejectNegotiationRequest {

@@ -1,5 +1,11 @@
 import { apiFetch } from '@/lib/api/client';
-import type { CommentResponse, CommentStatus, PagedResult, PostCommentReplyRequest } from '@/types/api';
+import type {
+  CommentResponse,
+  CommentStatus,
+  PagedResult,
+  PostCommentReplyRequest,
+  ReclassifyCommentRequest,
+} from '@/types/api';
 
 const BASE = '/api/comments';
 
@@ -18,6 +24,10 @@ export function getComment(id: string): Promise<CommentResponse> {
 
 export function replyToComment(id: string, request: PostCommentReplyRequest): Promise<CommentResponse> {
   return apiFetch<CommentResponse>(`${BASE}/${id}/reply`, { method: 'POST', body: request });
+}
+
+export function reclassifyComment(id: string, request: ReclassifyCommentRequest = {}): Promise<CommentResponse> {
+  return apiFetch<CommentResponse>(`${BASE}/${id}/reclassify`, { method: 'POST', body: request });
 }
 
 export function ignoreComment(id: string): Promise<CommentResponse> {

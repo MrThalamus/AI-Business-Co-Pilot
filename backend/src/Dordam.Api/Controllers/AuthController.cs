@@ -47,4 +47,20 @@ public class AuthController(IAuthService authService) : ApiControllerBase
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
+
+    /// <summary>
+    /// The owner's default AI generation language — every draft/caption/reply uses this unless a
+    /// specific action overrides it just for that one generation (see Marketing's per-post
+    /// language and Inbox's per-regenerate language).
+    /// </summary>
+    [HttpPatch("preferences")]
+    [Authorize]
+    [ProducesResponseType<BusinessProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UpdatePreferences(UpdatePreferredLanguageRequest request, CancellationToken ct)
+    {
+        var result = await authService.UpdatePreferredLanguageAsync(request, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
 }

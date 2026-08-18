@@ -77,13 +77,29 @@ database: migrations, and the connection string itself.
 
 ### Connection string — per person, never committed
 
-Same convention as local Postgres, just pointed at Supabase's **direct connection**
-(port 5432, not the 6543 PgBouncer pooler — migrations need the direct connection, so using
-it everywhere keeps one connection string instead of two):
+Use Supabase's **session pooler** connection, not the direct connection — Supabase's direct
+connection host only resolves over IPv6, so it fails with `No such host is known` on an
+IPv4-only network (most home/mobile connections in practice). The session pooler is
+IPv4-reachable and still supports the prepared statements EF Core needs, so one connection
+string works everywhere:
+
+```
+Host=aws-0-<region>.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.<project-ref>;Password=<password>;SSL Mode=Require;Trust Server Certificate=true
+```
+
+Two things that look like typos but aren't:
+- The **username is `postgres.<project-ref>`**, not just `postgres` — the project ref suffix
+  is how the pooler routes the connection to the right project.
+- The **port is still 5432** (the session pooler's port), not 6543 (that's the separate
+  *transaction* pooler, which doesn't support the prepared statements EF Core relies on —
+  don't use it here).
+
+Get the exact string from the Supabase dashboard: **Project Settings → Database → Connection
+string → Session pooler**.
 
 ```
 cd backend/src/Dordam.Api
-dotnet user-secrets set "ConnectionStrings:Default" "<Supabase direct connection string>"
+dotnet user-secrets set "ConnectionStrings:Default" "<Supabase session pooler connection string>"
 ```
 
 Everyone on the team runs this once, with the same shared connection string, so their local
@@ -94,11 +110,11 @@ change.
 
 ### Migrations — one owner, for now
 
-Only the backend owner creates and applies migrations:
+Only the backend owner creates and applies migrations, using the same session pooler string:
 
 ```
 cd backend
-$env:DORDAM_DB = "<same Supabase direct connection string>"
+$env:DORDAM_DB = "<same Supabase session pooler connection string>"
 dotnet ef database update --project src/Dordam.Infrastructure --startup-project src/Dordam.Infrastructure
 ```
 

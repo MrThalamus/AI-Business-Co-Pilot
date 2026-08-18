@@ -42,9 +42,9 @@ public class InboxController(IInboxService inbox) : ApiControllerBase
     [HttpPost("conversations/{id:guid}/draft")]
     [ProducesResponseType<ConversationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> GenerateDraft(Guid id, CancellationToken ct)
+    public async Task<IActionResult> GenerateDraft(Guid id, GenerateDraftRequest request, CancellationToken ct)
     {
-        var result = await inbox.GenerateDraftAsync(id, ct);
+        var result = await inbox.GenerateDraftAsync(id, request.Language, ct);
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }

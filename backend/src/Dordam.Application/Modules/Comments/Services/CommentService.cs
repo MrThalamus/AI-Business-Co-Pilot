@@ -103,7 +103,8 @@ public class CommentService(
             : Result<CommentResponse>.Success(ToResponse(comment));
     }
 
-    public async Task<Result<CommentResponse>> ClassifyAsync(Guid id, CancellationToken ct = default)
+    public async Task<Result<CommentResponse>> ClassifyAsync(
+        Guid id, string? language = null, CancellationToken ct = default)
     {
         if (tenant.BusinessId is not { } businessId)
         {
@@ -151,7 +152,7 @@ public class CommentService(
                     CommentText: comment.Text,
                     OwnerInstructions: comment.Post.CommentAutoReplyInstructions,
                     OwnerStyleSamples: styleSamples,
-                    PreferredLanguage: "banglish"),
+                    PreferredLanguage: language ?? business.PreferredLanguage),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

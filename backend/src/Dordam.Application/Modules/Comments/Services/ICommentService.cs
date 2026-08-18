@@ -26,7 +26,11 @@ public interface ICommentService
     /// reply and flags it for the owner. Called by the webhook ingest path right after a comment
     /// is stored, and safe to call again to reclassify.
     /// </summary>
-    Task<Result<CommentResponse>> ClassifyAsync(Guid id, CancellationToken ct = default);
+    /// <param name="language">
+    /// bangla, banglish, or english. Null uses the business's default language — pass a value to
+    /// override just this one reclassification (e.g. an owner-triggered "regenerate").
+    /// </param>
+    Task<Result<CommentResponse>> ClassifyAsync(Guid id, string? language = null, CancellationToken ct = default);
 
     /// <summary>The only other path that can post to Facebook — always an explicit owner call.</summary>
     Task<Result<CommentResponse>> ReplyAsync(

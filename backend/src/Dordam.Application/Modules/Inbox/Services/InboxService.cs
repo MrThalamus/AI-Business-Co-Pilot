@@ -131,6 +131,7 @@ public class InboxService(
 
     public async Task<Result<ConversationResponse>> GenerateDraftAsync(
         Guid id,
+        string? language = null,
         CancellationToken ct = default)
     {
         if (tenant.BusinessId is not { } businessId)
@@ -186,6 +187,8 @@ public class InboxService(
                 && conversation.Product.NegotiationEnabled
                 && conversation.Product.GetEffectiveFloor() is not null;
 
+        var effectiveLanguage = language ?? business.PreferredLanguage;
+
         // Offered only when nothing is linked yet — a compact, numbered, price/stock-free list so
         // the model can identify which product the customer means without ever being handed a fact
         // to get wrong about it. See ReplyDraftRequest.Catalog's doc for the two-call design this
@@ -217,7 +220,7 @@ public class InboxService(
                     NegotiationEnabled: EffectiveNegotiationEnabled(),
                     CustomerMessageText: latestInbound.Text,
                     OwnerStyleSamples: styleSamples,
-                    PreferredLanguage: "banglish",
+                    PreferredLanguage: effectiveLanguage,
                     Catalog: catalog is { Count: > 0 } ? catalog : null),
                 ct);
         }
@@ -259,7 +262,7 @@ public class InboxService(
                             NegotiationEnabled: EffectiveNegotiationEnabled(),
                             CustomerMessageText: latestInbound.Text,
                             OwnerStyleSamples: styleSamples,
-                            PreferredLanguage: "banglish"),
+                            PreferredLanguage: effectiveLanguage),
                         ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -286,7 +289,7 @@ public class InboxService(
                     conversation.CustomerExternalId,
                     draft.CustomerOfferPrice,
                     styleSamples,
-                    "banglish",
+                    effectiveLanguage,
                     ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -315,7 +318,16 @@ public class InboxService(
                 conversation.Status = ConversationStatus.AwaitingOwner;
             }
 
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException) when (ct.IsCancellationRequested is false)
+            {
+                return Result<ConversationResponse>.Failure(
+                    ResultError.Unavailable,
+                    "The reply service is not available right now. Try again in a moment.");
+            }
 
             return Result<ConversationResponse>.Success(ToResponse(conversation));
         }
@@ -342,7 +354,16 @@ public class InboxService(
             conversation.Status = ConversationStatus.AwaitingOwner;
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (ct.IsCancellationRequested is false)
+        {
+            return Result<ConversationResponse>.Failure(
+                ResultError.Unavailable,
+                "The reply service is not available right now. Try again in a moment.");
+        }
 
         return Result<ConversationResponse>.Success(ToResponse(conversation));
     }

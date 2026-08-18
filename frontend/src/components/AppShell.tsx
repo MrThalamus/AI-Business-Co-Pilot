@@ -76,41 +76,48 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             ✕
           </button>
         </div>
-        <div className="nav-section">Workspace</div>
-        {nav.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(item.href + '/');
-          return (
-            <Link
-              className={`nav-item ${active ? 'active' : ''}`}
-              href={item.href}
-              key={item.href}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              <span className="nav-icon">{item.icon}</span>{item.label}
-            </Link>
-          );
-        })}
-        <div className="nav-section">Account</div>
-        <Link
-          className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}
-          href="/settings"
-          onClick={() => setIsMenuOpen(false)}
-        >
-          <span className="nav-icon">⚙</span>Settings
-        </Link>
+        <nav className="sidebar-nav">
+          <div className="nav-section">Workspace</div>
+          {nav.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(item.href + '/');
+            return (
+              <Link
+                className={`nav-item ${active ? 'active' : ''}`}
+                href={item.href}
+                key={item.href}
+                onClick={() => setIsMenuOpen(false)}
+              >
+                <span className="nav-icon">{item.icon}</span>{item.label}
+              </Link>
+            );
+          })}
+          <div className="nav-section">Account</div>
+          <Link
+            className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}
+            href="/settings"
+            onClick={() => setIsMenuOpen(false)}
+          >
+            <span className="nav-icon">⚙</span>Settings
+          </Link>
+        </nav>
         <div className="sidebar-bottom">
           <div className="connection">
             <div className="connection-row">
               <span className="dot" style={{ background: connection?.connected ? '#22c55e' : '#9ca3af' }} />
-              {connection?.connected ? 'Facebook Page connected' : 'No Facebook Page connected'}
+              <span>{connection?.connected ? 'Facebook Page connected' : 'No Facebook Page connected'}</span>
             </div>
             <small>{connection?.connected ? connection.pageName : 'Connect a Page in Settings'}</small>
           </div>
           <div className="user-mini">
             <div className="avatar">{initials || 'SA'}</div>
-            <div><div className="user-name">{business.ownerName}</div><div className="user-role">{business.businessName}</div></div>
-            <button className="icon-button" aria-label="Sign out" onClick={logout} style={{ marginLeft: 'auto' }}>⎋</button>
+            <div className="user-info">
+              <div className="user-name">{business.ownerName}</div>
+              <div className="user-role">{business.businessName}</div>
+            </div>
           </div>
+          <button className="signout-button" onClick={logout}>
+            <span aria-hidden>⎋</span> Sign out
+          </button>
         </div>
       </aside>
       <main className="main">

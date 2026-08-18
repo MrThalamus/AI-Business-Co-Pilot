@@ -14,10 +14,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { LanguageSelect } from '@/components/LanguageSelect';
 import { ApiError } from '@/lib/api/client';
 import * as postsApi from '@/lib/api/posts';
 import * as productsApi from '@/lib/api/products';
-import { PostStatus, type PostResponse } from '@/types/api';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { PostStatus, type AiLanguage, type PostResponse } from '@/types/api';
 
 // Real backend capability, not a UI simplification: Post.Platform is always set to Facebook —
 // there is no Instagram publishing path implemented (see PostService/GraphPagePublisher), so the
@@ -25,7 +27,9 @@ import { PostStatus, type PostResponse } from '@/types/api';
 
 export default function MarketingPage() {
   const queryClient = useQueryClient();
+  const { business } = useAuth();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [captionLanguage, setCaptionLanguage] = useState<AiLanguage>(business?.preferredLanguage ?? 'banglish');
   const [captionDraft, setCaptionDraft] = useState('');
   const [editing, setEditing] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -132,7 +136,7 @@ export default function MarketingPage() {
   });
 
   const generateMutation = useMutation({
-    mutationFn: () => postsApi.generateCaption(selected!.id, { language: 'banglish' }),
+    mutationFn: () => postsApi.generateCaption(selected!.id, { language: captionLanguage }),
     onSuccess: (post) => {
       queryClient.invalidateQueries({ queryKey: ['posts'] });
       setCaptionDraft(post.generatedCaption ?? '');
@@ -256,7 +260,12 @@ export default function MarketingPage() {
                   <h3 className="text-sm font-bold text-[#252a3a]">Content editor</h3>
                   <p className="mt-1 text-[9px] text-[#939bab]">Review before anything is published.</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <LanguageSelect
+                    value={captionLanguage}
+                    onChange={setCaptionLanguage}
+                    className="rounded-lg border border-[#dfe2e9] bg-white px-2 py-2 text-[10px] font-bold text-[#596276] outline-none focus:border-[#bfc1f1]"
+                  />
                   <button
                     onClick={() => generateMutation.mutate()}
                     disabled={generateMutation.isPending}

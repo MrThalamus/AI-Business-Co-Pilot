@@ -12,9 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { LanguageSelect } from '@/components/LanguageSelect';
 import { ApiError } from '@/lib/api/client';
 import * as inboxApi from '@/lib/api/inbox';
-import { ConversationStatus, MessageAuthor, type MessageResponse } from '@/types/api';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import { ConversationStatus, MessageAuthor, type AiLanguage, type MessageResponse } from '@/types/api';
 
 // This backend is always suggest-only: nothing ever reaches a customer except an explicit
 // SendReplyAsync call the owner triggers here (see InboxService's class doc). There is no "AI is
@@ -50,10 +52,12 @@ function statusLabel(status: ConversationStatus): string {
 
 export default function InboxPage() {
   const queryClient = useQueryClient();
+  const { business } = useAuth();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
+  const [draftLanguage, setDraftLanguage] = useState<AiLanguage>(business?.preferredLanguage ?? 'banglish');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const conversationsQuery = useQuery({
@@ -91,7 +95,7 @@ export default function InboxPage() {
   };
 
   const regenerateMutation = useMutation({
-    mutationFn: () => inboxApi.draftReply(selectedSummary!.id),
+    mutationFn: () => inboxApi.draftReply(selectedSummary!.id, { language: draftLanguage }),
     onSuccess: (conv) => {
       invalidate();
       setDraft(conv.suggestedReply ?? '');
@@ -277,18 +281,25 @@ export default function InboxPage() {
                   </div>
                 )}
 
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[9px] font-bold text-[#5557d9]">
                     Nothing sends until you click Send — always.
                   </span>
-                  <button
-                    onClick={() => regenerateMutation.mutate()}
-                    disabled={regenerateMutation.isPending}
-                    className="flex items-center gap-1.5 text-[9px] font-bold text-[#7e8799] hover:text-[#5557d9] disabled:opacity-50"
-                  >
-                    <RefreshCw size={11} className={regenerateMutation.isPending ? 'animate-spin' : ''} />
-                    {regenerateMutation.isPending ? 'Drafting…' : 'Regenerate AI draft'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <LanguageSelect
+                      value={draftLanguage}
+                      onChange={setDraftLanguage}
+                      className="rounded-lg border border-[#e1e4eb] bg-white px-2 py-1.5 text-[9px] font-bold text-[#7e8799] outline-none"
+                    />
+                    <button
+                      onClick={() => regenerateMutation.mutate()}
+                      disabled={regenerateMutation.isPending}
+                      className="flex items-center gap-1.5 text-[9px] font-bold text-[#7e8799] hover:text-[#5557d9] disabled:opacity-50"
+                    >
+                      <RefreshCw size={11} className={regenerateMutation.isPending ? 'animate-spin' : ''} />
+                      {regenerateMutation.isPending ? 'Drafting…' : 'Regenerate AI draft'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex items-end gap-2 rounded-xl border border-[#dfe2e9] bg-[#fafbfc] p-2 focus-within:border-[#bfc1f1]">

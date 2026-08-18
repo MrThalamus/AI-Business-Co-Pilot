@@ -1,3 +1,196 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
 import { Badge, Card, PageIntro } from '@/components/UI';
-const products=[['Lavender Kurti','84','18','21.4%','Strong'],['Linen Set','112','9','8.0%','Needs attention'],['Canvas Tote','43','12','27.9%','Strong'],['Floral Kurti','31','2','6.5%','Stale']];
-export default function Analytics(){return <div className="content"><PageIntro title="Business growth analytics" description="Turn comments, DMs and negotiations into practical business signals." action={<select className="btn"><option>Last 7 days</option><option>Last 30 days</option></select>}/><div className="grid-4"><Card className="stat-card"><div className="stat-label">Total inquiries</div><div className="stat-value">270</div><div className="stat-meta positive">↑ 14.2%</div></Card><Card className="stat-card"><div className="stat-label">Sales attributed</div><div className="stat-value">35</div><div className="stat-meta positive">↑ 9.7%</div></Card><Card className="stat-card"><div className="stat-label">Avg. negotiation discount</div><div className="stat-value">8.4%</div><div className="stat-meta">Within configured bounds</div></Card><Card className="stat-card"><div className="stat-label">Stale products</div><div className="stat-value">3</div><div className="stat-meta danger">Need action</div></Card></div><div style={{height:14}}/><div className="two-col"><Card className="card-pad"><PageIntro title="Inquiry volume" description="Comments + inbox across the last 7 days."/><div className="chart">{[48,62,55,76,69,91,82].map((h,i)=><div className="bar" style={{height:`${h}%`}} key={i}><span className="bar-label">{['M','T','W','T','F','S','S'][i]}</span></div>)}</div></Card><Card className="card-pad"><PageIntro title="What the signals say" description="Rule-based recommendations for v1."/><div className="list"><div className="list-row"><Badge tone="green">Opportunity</Badge><div className="list-main"><div className="list-title">Canvas Tote has strong demand</div><div className="list-text">12 buyers asked while unavailable.</div></div></div><div className="list-row"><Badge tone="amber">Watch</Badge><div className="list-main"><div className="list-title">Linen Set attracts many inquiries</div><div className="list-text">But only 8% convert to sales.</div></div></div><div className="list-row"><Badge tone="red">Stale</Badge><div className="list-main"><div className="list-title">Floral Kurti is losing attention</div><div className="list-text">31 inquiries and only 2 sales.</div></div></div></div></Card></div><div style={{height:14}}/><Card className="card-pad"><PageIntro title="Product performance" description="Compare demand, conversion and health."/><table className="table"><thead><tr><th>Product</th><th>Inquiries</th><th>Sales</th><th>Conversion</th><th>Health</th></tr></thead><tbody>{products.map(p=><tr key={p[0]}><td><strong>{p[0]}</strong></td><td>{p[1]}</td><td>{p[2]}</td><td>{p[3]}</td><td><Badge tone={p[4]==='Strong'?'green':p[4]==='Stale'?'red':'amber'}>{p[4]}</Badge></td></tr>)}</tbody></table></Card></div>}
+import * as analyticsApi from '@/lib/api/analytics';
+
+export default function Analytics() {
+  const summaryQuery = useQuery({
+    queryKey: ['analytics', 'summary'],
+    queryFn: () => analyticsApi.getSummary(),
+  });
+
+  const productsQuery = useQuery({
+    queryKey: ['analytics', 'products', 'all'],
+    queryFn: () => analyticsApi.listProductGrowth({ pageSize: 20 }),
+  });
+
+  const summary = summaryQuery.data;
+  const products = productsQuery.data?.items ?? [];
+  const totalInquiries = summary ? summary.totalDmInquiries + summary.totalCommentInquiries : null;
+  const inquiriesLast7Days = summary ? summary.dmInquiriesLast7Days + summary.commentInquiriesLast7Days : null;
+
+  const signals = summary
+    ? [
+        ...summary.topNegotiatedProducts.slice(0, 2).map((p) => ({
+          tone: (p.averageDiscountPercent ?? 0) > 15 ? ('amber' as const) : ('green' as const),
+          label: (p.averageDiscountPercent ?? 0) > 15 ? 'Watch' : 'Opportunity',
+          title: `${p.productName} gets negotiated often`,
+          text:
+            p.averageDiscountPercent !== null
+              ? `${p.negotiationCount} negotiation${p.negotiationCount === 1 ? '' : 's'} · avg. ${p.averageDiscountPercent.toFixed(1)}% discount given`
+              : `${p.negotiationCount} negotiation${p.negotiationCount === 1 ? '' : 's'} so far`,
+        })),
+        ...summary.staleProducts.slice(0, 2).map((p) => ({
+          tone: 'red' as const,
+          label: 'Stale',
+          title: `${p.productName} is getting no inquiries`,
+          text: `Published ${new Date(p.firstPublishedAtUtc).toLocaleDateString()} · ৳${p.price.toLocaleString()}`,
+        })),
+      ]
+    : [];
+
+  return (
+    <div className="content">
+      <PageIntro
+        title="Business growth analytics"
+        description="Turn comments, DMs and negotiations into practical business signals."
+      />
+
+      <div className="grid-4">
+        <Card className="stat-card">
+          <div className="stat-label">Total inquiries</div>
+          <div className="stat-value">{totalInquiries === null ? '—' : totalInquiries.toLocaleString()}</div>
+          <div className="stat-meta">{inquiriesLast7Days === null ? '' : `${inquiriesLast7Days} in the last 7 days`}</div>
+        </Card>
+        <Card className="stat-card">
+          <div className="stat-label">Deals closed</div>
+          <div className="stat-value">{summary ? summary.negotiationsAgreedCount : '—'}</div>
+          <div className="stat-meta">{summary ? `of ${summary.totalNegotiations} negotiations` : ''}</div>
+        </Card>
+        <Card className="stat-card">
+          <div className="stat-label">Avg. negotiation discount</div>
+          <div className="stat-value">
+            {summary?.averageDiscountPercent != null ? `${summary.averageDiscountPercent.toFixed(1)}%` : '—'}
+          </div>
+          <div className="stat-meta">Within configured bounds</div>
+        </Card>
+        <Card className="stat-card">
+          <div className="stat-label">Stale products</div>
+          <div className="stat-value">{summary ? summary.staleProductCount : '—'}</div>
+          <div className={`stat-meta ${summary && summary.staleProductCount > 0 ? 'danger' : ''}`}>
+            {summary && summary.staleProductCount > 0 ? 'Need action' : 'All healthy'}
+          </div>
+        </Card>
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="two-col">
+        <Card className="card-pad">
+          <PageIntro title="Inquiries by channel" description="All-time, split by where the message came from." />
+          <div className="list">
+            <div className="list-row">
+              <Badge tone="blue">DM</Badge>
+              <div className="list-main">
+                <div className="list-title">{summary ? summary.totalDmInquiries.toLocaleString() : '—'} inbox conversations</div>
+                <div className="list-text">
+                  {summary ? `${summary.dmInquiriesLast7Days} in the last 7 days` : ''}
+                </div>
+              </div>
+            </div>
+            <div className="list-row">
+              <Badge tone="blue">Comment</Badge>
+              <div className="list-main">
+                <div className="list-title">{summary ? summary.totalCommentInquiries.toLocaleString() : '—'} post comments</div>
+                <div className="list-text">
+                  {summary ? `${summary.commentInquiriesLast7Days} in the last 7 days` : ''}
+                </div>
+              </div>
+            </div>
+            <div className="list-row">
+              <Badge tone={summary && summary.negotiationsEscalatedCount > 0 ? 'red' : 'green'}>Negotiation</Badge>
+              <div className="list-main">
+                <div className="list-title">{summary ? summary.totalNegotiations.toLocaleString() : '—'} negotiation sessions</div>
+                <div className="list-text">
+                  {summary
+                    ? `${summary.negotiationsAgreedCount} agreed · ${summary.negotiationsEscalatedCount} escalated · ${summary.negotiationsLast7Days} in the last 7 days`
+                    : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="card-pad">
+          <PageIntro title="What the signals say" description="Rule-based recommendations for v1." />
+          {summaryQuery.isLoading && <p className="muted">Loading…</p>}
+          {!summaryQuery.isLoading && signals.length === 0 && (
+            <p className="muted" style={{ fontSize: 11 }}>
+              Not enough activity yet to surface a recommendation.
+            </p>
+          )}
+          <div className="list">
+            {signals.map((signal, index) => (
+              <div className="list-row" key={index}>
+                <Badge tone={signal.tone}>{signal.label}</Badge>
+                <div className="list-main">
+                  <div className="list-title">{signal.title}</div>
+                  <div className="list-text">{signal.text}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <Card className="card-pad">
+        <PageIntro title="Product performance" description="Compare demand, conversion and health." />
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Inquiries</th>
+              <th>Sales</th>
+              <th>Conversion</th>
+              <th>Health</th>
+            </tr>
+          </thead>
+          <tbody>
+            {productsQuery.isLoading && (
+              <tr>
+                <td colSpan={5} className="muted">
+                  Loading…
+                </td>
+              </tr>
+            )}
+            {!productsQuery.isLoading && products.length === 0 && (
+              <tr>
+                <td colSpan={5} className="muted">
+                  No product activity yet.
+                </td>
+              </tr>
+            )}
+            {products.map((p) => {
+              const conversion = p.inquiryToSaleRatio !== null ? `${(p.inquiryToSaleRatio * 100).toFixed(1)}%` : '—';
+              const health = p.isStale
+                ? 'Stale'
+                : p.totalInquiryCount === 0
+                  ? 'No data'
+                  : p.inquiryToSaleRatio !== null && p.inquiryToSaleRatio < 0.1
+                    ? 'Needs attention'
+                    : 'Strong';
+              const tone = health === 'Strong' ? 'green' : health === 'Stale' ? 'red' : health === 'No data' ? 'gray' : 'amber';
+
+              return (
+                <tr key={p.productId}>
+                  <td>
+                    <strong>{p.productName}</strong>
+                  </td>
+                  <td>{p.totalInquiryCount}</td>
+                  <td>{p.saleCount}</td>
+                  <td>{conversion}</td>
+                  <td>
+                    <Badge tone={tone}>{health}</Badge>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  );
+}

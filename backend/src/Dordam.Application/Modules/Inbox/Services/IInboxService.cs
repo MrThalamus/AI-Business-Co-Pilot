@@ -22,7 +22,12 @@ public interface IInboxService
     Task<Result<ConversationDetailResponse>> GetAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>Generates or regenerates the cached AI draft for a conversation.</summary>
-    Task<Result<ConversationResponse>> GenerateDraftAsync(Guid id, CancellationToken ct = default);
+    /// <param name="language">
+    /// bangla, banglish, or english. Null uses the business's default language — pass a value to
+    /// override just this one regenerate.
+    /// </param>
+    Task<Result<ConversationResponse>> GenerateDraftAsync(
+        Guid id, string? language = null, CancellationToken ct = default);
 
     /// <summary>
     /// The only path that reaches a real customer. Always an explicit owner action — see

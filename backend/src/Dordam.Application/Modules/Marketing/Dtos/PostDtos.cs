@@ -22,9 +22,12 @@ public class RejectPostRequest
 
 public class GenerateCaptionRequest
 {
-    /// <summary>bangla, banglish, or english. Defaults to banglish.</summary>
+    /// <summary>
+    /// bangla, banglish, or english. Leave null to use the business's default language (Settings);
+    /// set it to override just this one caption.
+    /// </summary>
     [RegularExpression("^(bangla|banglish|english)$")]
-    public string Language { get; set; } = "banglish";
+    public string? Language { get; set; }
 }
 
 /// <summary>

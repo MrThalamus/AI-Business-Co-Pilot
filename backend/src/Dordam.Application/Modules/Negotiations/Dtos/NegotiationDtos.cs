@@ -39,6 +39,13 @@ public class ApproveNegotiationRequest
 {
     [Range(0.01, 99_999_999.99)]
     public decimal? FinalPrice { get; set; }
+
+    /// <summary>
+    /// bangla, banglish, or english. Null uses the business's default language for the confirmation
+    /// message drafted here.
+    /// </summary>
+    [RegularExpression("^(bangla|banglish|english)$")]
+    public string? Language { get; set; }
 }
 
 public class RejectNegotiationRequest

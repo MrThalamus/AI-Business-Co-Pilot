@@ -156,6 +156,11 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTimeOffset?>("StyleCalibratedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

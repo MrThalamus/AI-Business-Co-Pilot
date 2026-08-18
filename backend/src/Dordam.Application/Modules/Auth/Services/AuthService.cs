@@ -106,6 +106,31 @@ public class AuthService(
         return Result<BusinessProfileResponse>.Success(ToProfile(business));
     }
 
+    public async Task<Result<BusinessProfileResponse>> UpdatePreferredLanguageAsync(
+        UpdatePreferredLanguageRequest request, CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is not { } businessId)
+        {
+            return Result<BusinessProfileResponse>.Failure(
+                ResultError.Unauthorized,
+                "No business is signed in.");
+        }
+
+        var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business is null)
+        {
+            return Result<BusinessProfileResponse>.Failure(
+                ResultError.Unauthorized,
+                "No business is signed in.");
+        }
+
+        business.PreferredLanguage = request.PreferredLanguage;
+        await db.SaveChangesAsync(ct);
+
+        return Result<BusinessProfileResponse>.Success(ToProfile(business));
+    }
+
     private AuthResponse BuildAuthResponse(Business business)
     {
         var token = tokenService.Issue(business);
@@ -131,6 +156,7 @@ public class AuthService(
         FacebookConnected = business.FacebookPageId is not null && business.PageTokenIsValid,
         FacebookPageName = business.FacebookPageName,
         StyleCalibrated = business.StyleCalibratedAtUtc is not null,
+        PreferredLanguage = business.PreferredLanguage,
     };
 
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();

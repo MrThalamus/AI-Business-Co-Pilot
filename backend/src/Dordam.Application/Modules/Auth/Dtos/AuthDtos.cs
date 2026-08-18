@@ -78,4 +78,15 @@ public class BusinessProfileResponse
     public string? FacebookPageName { get; set; }
 
     public bool StyleCalibrated { get; set; }
+
+    /// <summary>bangla, banglish, or english. The default register for every AI generation point.</summary>
+    public string PreferredLanguage { get; set; } = "banglish";
+}
+
+/// <summary>Updates the owner's default language for AI generation.</summary>
+public class UpdatePreferredLanguageRequest
+{
+    [Required]
+    [RegularExpression("^(bangla|banglish|english)$")]
+    public string PreferredLanguage { get; set; } = null!;
 }

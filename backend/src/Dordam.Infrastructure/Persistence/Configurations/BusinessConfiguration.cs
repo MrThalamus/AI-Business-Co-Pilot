@@ -24,6 +24,7 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
         builder.Property(b => b.InstagramAccountId).HasMaxLength(128);
         builder.Property(b => b.WhatsAppPhoneNumberId).HasMaxLength(128);
         builder.Property(b => b.FacebookUserId).HasMaxLength(64);
+        builder.Property(b => b.PreferredLanguage).HasMaxLength(16).IsRequired();
 
         builder.Ignore(b => b.IsFacebookConnected);
 

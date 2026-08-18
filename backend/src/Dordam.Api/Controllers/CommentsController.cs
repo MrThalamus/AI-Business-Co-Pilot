@@ -55,6 +55,21 @@ public class CommentsController(ICommentService comments) : ApiControllerBase
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
 
+    /// <summary>
+    /// Re-runs classification and the suggested reply for this comment, optionally in a different
+    /// language than the business default — the same regenerate action Inbox and Marketing offer.
+    /// </summary>
+    [HttpPost("{id:guid}/reclassify")]
+    [ProducesResponseType<CommentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Reclassify(
+        Guid id, ReclassifyCommentRequest request, CancellationToken ct)
+    {
+        var result = await comments.ClassifyAsync(id, request.Language, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
     [HttpPost("{id:guid}/ignore")]
     [ProducesResponseType<CommentResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Ignore(Guid id, CancellationToken ct)

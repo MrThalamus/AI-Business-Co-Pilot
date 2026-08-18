@@ -1,10 +1,10 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Check,
   ChevronRight,
-  Clock3,
   MessageSquareText,
   Package,
   RefreshCw,
@@ -13,59 +13,139 @@ import {
   TriangleAlert,
   Upload,
   Users,
-  X,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useAuth } from "@/lib/auth/AuthProvider";
+import * as analyticsApi from "@/lib/api/analytics";
+import * as inboxApi from "@/lib/api/inbox";
+import * as negotiationsApi from "@/lib/api/negotiations";
+import * as postsApi from "@/lib/api/posts";
+import * as restockApi from "@/lib/api/restock";
+import { NegotiationStatus, PostStatus, StockStatus } from "@/types/api";
 
-const actions = [
-  {
-    id: 1,
-    type: "approval",
-    title: "New product post is ready",
-    detail: "Premium Panjabi · AI caption + refined image",
-    time: "8 min ago",
-    href: "/marketing",
-  },
-  {
-    id: 2,
-    type: "risk",
-    title: "Negotiation reached the price floor",
-    detail: "Customer offered ৳1,200 · Floor is ৳1,275",
-    time: "14 min ago",
-    href: "/negotiations",
-  },
-  {
-    id: 3,
-    type: "message",
-    title: "Customer complaint needs your reply",
-    detail: "Refund request for Order #1048",
-    time: "21 min ago",
-    href: "/inbox",
-  },
-  {
-    id: 4,
-    type: "restock",
-    title: "High-demand product is out of stock",
-    detail: "Linen Kurta · 17 customers waiting",
-    time: "1 hr ago",
-    href: "/restock",
-  },
-];
+type AttentionItem = {
+  key: string;
+  type: "approval" | "risk" | "message" | "restock";
+  title: string;
+  detail: string;
+  timeIso: string | null;
+  href: string;
+};
 
-const products = [
-  { name: "Premium Panjabi", inquiries: 42, sales: 17, stock: 8, status: "Healthy", rate: 40 },
-  { name: "Linen Kurta", inquiries: 31, sales: 9, stock: 0, status: "Restock", rate: 29 },
-  { name: "Classic Oxford Shirt", inquiries: 18, sales: 11, stock: 24, status: "Strong", rate: 61 },
-  { name: "Embroidered Polo", inquiries: 12, sales: 2, stock: 16, status: "Stale", rate: 17 },
-];
+function relativeTime(iso: string | null): string {
+  if (!iso) return "";
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+function greeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 export default function OverviewPage() {
-  const [actionsState, setActionsState] = useState(actions);
+  const { business } = useAuth();
 
-  function dismiss(id: number) {
-    setActionsState((items) => items.filter((item) => item.id !== id));
-  }
+  const postsQuery = useQuery({
+    queryKey: ["posts", "awaiting-approval"],
+    queryFn: () => postsApi.listPosts({ status: PostStatus.AwaitingApproval, pageSize: 20 }),
+  });
+
+  const escalatedQuery = useQuery({
+    queryKey: ["negotiations", "escalated"],
+    queryFn: () => negotiationsApi.listNegotiations({ status: NegotiationStatus.EscalatedBelowFloor, pageSize: 20 }),
+  });
+
+  const activeNegotiationsQuery = useQuery({
+    queryKey: ["negotiations", "active"],
+    queryFn: () => negotiationsApi.listNegotiations({ status: NegotiationStatus.Active, pageSize: 50 }),
+  });
+
+  const attentionConversationsQuery = useQuery({
+    queryKey: ["conversations", "needs-attention"],
+    queryFn: () => inboxApi.listConversations({ requiresAttention: true, pageSize: 20 }),
+  });
+
+  const restockPendingQuery = useQuery({
+    queryKey: ["restock", "pending"],
+    queryFn: () => restockApi.getPending(),
+  });
+
+  const summaryQuery = useQuery({
+    queryKey: ["analytics", "summary"],
+    queryFn: () => analyticsApi.getSummary(),
+  });
+
+  const productGrowthQuery = useQuery({
+    queryKey: ["analytics", "products", "top"],
+    queryFn: () => analyticsApi.listProductGrowth({ pageSize: 5 }),
+  });
+
+  const items: AttentionItem[] = [
+    ...(postsQuery.data?.items ?? []).map(
+      (p): AttentionItem => ({
+        key: `post:${p.id}`,
+        type: "approval",
+        title: "Product post is ready",
+        detail: `${p.productName ?? "Untitled product"} · AI-generated caption`,
+        timeIso: p.updatedAtUtc,
+        href: "/marketing",
+      }),
+    ),
+    ...(escalatedQuery.data?.items ?? []).map(
+      (n): AttentionItem => ({
+        key: `negotiation:${n.id}`,
+        type: "risk",
+        title: "Negotiation reached the price floor",
+        detail: `${n.productName} · Customer offered ৳${n.customerOfferPrice?.toLocaleString() ?? "—"}`,
+        timeIso: n.escalatedAtUtc ?? n.createdAtUtc,
+        href: "/negotiations",
+      }),
+    ),
+    ...(attentionConversationsQuery.data?.items ?? []).map(
+      (c): AttentionItem => ({
+        key: `conversation:${c.id}`,
+        type: "message",
+        title: `${c.customerName ?? "A customer"} needs your reply`,
+        detail: c.escalationReason ?? c.suggestedReply ?? "Open the conversation to reply",
+        timeIso: c.lastMessageAtUtc,
+        href: "/inbox",
+      }),
+    ),
+    ...(restockPendingQuery.data ?? []).map(
+      (r): AttentionItem => ({
+        key: `restock:${r.productId}`,
+        type: "restock",
+        title: "Restock notification ready to send",
+        detail: `${r.productName} · ${r.pendingCount} customer${r.pendingCount === 1 ? "" : "s"} waiting`,
+        timeIso: null,
+        href: "/restock",
+      }),
+    ),
+  ];
+
+  const isLoading =
+    postsQuery.isLoading ||
+    escalatedQuery.isLoading ||
+    attentionConversationsQuery.isLoading ||
+    restockPendingQuery.isLoading;
+
+  const summary = summaryQuery.data;
+  const inquiriesLast7Days = summary ? summary.dmInquiriesLast7Days + summary.commentInquiriesLast7Days : null;
+  const conversionRate =
+    summary && summary.totalNegotiations > 0
+      ? Math.round((summary.negotiationsAgreedCount / summary.totalNegotiations) * 100)
+      : null;
+  const totalInquiries = summary ? summary.totalDmInquiries + summary.totalCommentInquiries : null;
+  const restockWaitingTotal = (restockPendingQuery.data ?? []).reduce((sum, r) => sum + r.pendingCount, 0);
+  const restockTopProduct = (restockPendingQuery.data ?? [])[0]?.productName ?? null;
 
   return (
     <div className="space-y-6">
@@ -79,7 +159,7 @@ export default function OverviewPage() {
                 AI Copilot active
               </div>
               <h2 className="text-2xl font-bold tracking-tight text-[#171b2c] md:text-3xl">
-                Good morning, Rashed.
+                {greeting()}, {business?.ownerName ?? "there"}.
               </h2>
               <p className="mt-2 max-w-xl text-sm leading-6 text-[#747d91]">
                 Your routine customer work is being handled. Here are the decisions that still need you today.
@@ -97,10 +177,31 @@ export default function OverviewPage() {
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={<MessageSquareText size={18} />} label="New inquiries" value="42" change="+18%" note="vs. yesterday" />
-        <MetricCard icon={<TrendingUp size={18} />} label="Sales today" value="17" change="+12%" note="৳28,450 revenue" />
-        <MetricCard icon={<TriangleAlert size={18} />} label="Needs your attention" value={String(actionsState.length)} change="3 urgent" note="across conversations" danger />
-        <MetricCard icon={<RefreshCw size={18} />} label="Restock signals" value="5" change="17 waiting" note="highest demand product" />
+        <MetricCard
+          icon={<MessageSquareText size={18} />}
+          label="New inquiries"
+          value={inquiriesLast7Days === null ? "—" : String(inquiriesLast7Days)}
+          note="last 7 days"
+        />
+        <MetricCard
+          icon={<TrendingUp size={18} />}
+          label="Deals closed"
+          value={summary ? String(summary.negotiationsAgreedCount) : "—"}
+          note={summary ? `of ${summary.totalNegotiations} negotiations` : ""}
+        />
+        <MetricCard
+          icon={<TriangleAlert size={18} />}
+          label="Needs your attention"
+          value={String(items.length)}
+          note="across conversations"
+          danger={items.length > 0}
+        />
+        <MetricCard
+          icon={<RefreshCw size={18} />}
+          label="Restock signals"
+          value={String(restockPendingQuery.data?.length ?? 0)}
+          note={restockWaitingTotal > 0 ? `${restockWaitingTotal} customers waiting` : "none pending"}
+        />
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.35fr_.85fr]">
@@ -116,17 +217,19 @@ export default function OverviewPage() {
           </div>
 
           <div className="divide-y divide-[#f0f1f5]">
-            {actionsState.length === 0 ? (
+            {isLoading ? (
+              <div className="p-8 text-center text-xs text-[#8a92a4]">Loading…</div>
+            ) : items.length === 0 ? (
               <div className="p-8 text-center">
                 <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-[#eaf8f1] text-[#1b9b61]">
                   <Check size={18} />
                 </div>
-                <p className="mt-3 text-sm font-bold">You're all caught up.</p>
+                <p className="mt-3 text-sm font-bold">You&apos;re all caught up.</p>
                 <p className="mt-1 text-xs text-[#8a92a4]">The Copilot is handling the routine work.</p>
               </div>
             ) : (
-              actionsState.map((item) => (
-                <div key={item.id} className="group flex items-center gap-3 px-5 py-4">
+              items.slice(0, 6).map((item) => (
+                <div key={item.key} className="group flex items-center gap-3 px-5 py-4">
                   <ActionIcon type={item.type} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -139,17 +242,12 @@ export default function OverviewPage() {
                     </div>
                     <p className="mt-1 truncate text-[11px] text-[#858da0]">{item.detail}</p>
                   </div>
-                  <span className="hidden text-[10px] text-[#a0a7b5] sm:block">{item.time}</span>
+                  {item.timeIso && (
+                    <span className="hidden text-[10px] text-[#a0a7b5] sm:block">{relativeTime(item.timeIso)}</span>
+                  )}
                   <Link href={item.href} className="rounded-lg p-2 text-[#7c8598] hover:bg-[#f5f6fa] hover:text-[#5557d9]">
                     <ChevronRight size={16} />
                   </Link>
-                  <button
-                    onClick={() => dismiss(item.id)}
-                    aria-label="Dismiss"
-                    className="hidden rounded-lg p-2 text-[#a3a9b6] hover:bg-[#f5f6fa] hover:text-[#5557d9] group-hover:block"
-                  >
-                    <X size={14} />
-                  </button>
                 </div>
               ))
             )}
@@ -160,7 +258,7 @@ export default function OverviewPage() {
           <div className="flex items-center justify-between border-b border-[#eef0f5] px-5 py-4">
             <div>
               <h3 className="text-sm font-bold text-[#1d2232]">Growth snapshot</h3>
-              <p className="mt-0.5 text-[11px] text-[#8a92a4]">Last 7 days</p>
+              <p className="mt-0.5 text-[11px] text-[#8a92a4]">All-time totals</p>
             </div>
             <Link href="/analytics" className="text-[11px] font-bold text-[#5557d9] hover:underline">
               Analytics
@@ -169,19 +267,29 @@ export default function OverviewPage() {
           <div className="p-5">
             <div className="flex items-end justify-between">
               <div>
-                <p className="text-3xl font-bold tracking-tight text-[#171b2c]">৳1.84L</p>
-                <p className="mt-1 text-[11px] text-[#1b9b61]">+14.8% from previous week</p>
+                <p className="text-3xl font-bold tracking-tight text-[#171b2c]">
+                  {totalInquiries === null ? "—" : totalInquiries.toLocaleString()}
+                </p>
+                <p className="mt-1 text-[11px] text-[#8a92a4]">total inquiries handled</p>
               </div>
               <div className="rounded-xl bg-[#edf8f2] p-2.5 text-[#1b9b61]">
                 <TrendingUp size={18} />
               </div>
             </div>
-            <MiniChart />
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <Stat label="Inquiries" value="286" />
-              <Stat label="Orders" value="83" />
-              <Stat label="Conversion" value="29%" />
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              <Stat label="Inquiries" value={totalInquiries === null ? "—" : String(totalInquiries)} />
+              <Stat label="Deals closed" value={summary ? String(summary.negotiationsAgreedCount) : "—"} />
+              <Stat label="Conversion" value={conversionRate === null ? "—" : `${conversionRate}%`} />
             </div>
+            {summary && summary.staleProductCount > 0 && (
+              <Link
+                href="/analytics"
+                className="mt-4 flex items-center justify-between rounded-xl bg-[#fff7e8] px-3 py-2.5 text-[11px] font-semibold text-[#b97809] hover:bg-[#fef2d9]"
+              >
+                {summary.staleProductCount} product{summary.staleProductCount === 1 ? "" : "s"} getting no inquiries
+                <ArrowRight size={13} />
+              </Link>
+            )}
           </div>
         </div>
       </section>
@@ -190,7 +298,7 @@ export default function OverviewPage() {
         <div className="flex flex-col gap-3 border-b border-[#eef0f5] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-sm font-bold text-[#1d2232]">Product health</h3>
-            <p className="mt-0.5 text-[11px] text-[#8a92a4]">Know what to promote, discount, or restock.</p>
+            <p className="mt-0.5 text-[11px] text-[#8a92a4]">Top products by inquiries.</p>
           </div>
           <Link href="/products" className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5557d9] hover:underline">
             View products <ArrowRight size={13} />
@@ -209,38 +317,82 @@ export default function OverviewPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f0f1f5]">
-              {products.map((product) => (
-                <tr key={product.name} className="text-xs">
-                  <td className="px-5 py-4 font-bold text-[#252a3b]">{product.name}</td>
-                  <td className="px-5 py-4 text-[#687286]">{product.inquiries}</td>
-                  <td className="px-5 py-4 text-[#687286]">{product.sales}</td>
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#eef0f5]">
-                        <div className="h-full rounded-full bg-[#5b5ce2]" style={{ width: `${product.rate}%` }} />
+              {(productGrowthQuery.data?.items ?? []).map((product) => {
+                const rate =
+                  product.inquiryToSaleRatio !== null ? Math.round(product.inquiryToSaleRatio * 100) : null;
+                const status = product.isStale
+                  ? "Stale"
+                  : product.stockStatus === StockStatus.OutOfStock
+                    ? "Restock"
+                    : "Healthy";
+
+                return (
+                  <tr key={product.productId} className="text-xs">
+                    <td className="px-5 py-4 font-bold text-[#252a3b]">{product.productName}</td>
+                    <td className="px-5 py-4 text-[#687286]">{product.totalInquiryCount}</td>
+                    <td className="px-5 py-4 text-[#687286]">{product.saleCount}</td>
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-[#eef0f5]">
+                          <div className="h-full rounded-full bg-[#5b5ce2]" style={{ width: `${rate ?? 0}%` }} />
+                        </div>
+                        <span className="font-semibold text-[#596276]">{rate === null ? "—" : `${rate}%`}</span>
                       </div>
-                      <span className="font-semibold text-[#596276]">{product.rate}%</span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4">
-                    <span className={product.stock === 0 ? "font-bold text-[#d65353]" : "text-[#687286]"}>
-                      {product.stock === 0 ? "Out of stock" : `${product.stock} units`}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <Status status={product.status} />
+                    </td>
+                    <td className="px-5 py-4">
+                      <span className={product.stockStatus === StockStatus.OutOfStock ? "font-bold text-[#d65353]" : "text-[#687286]"}>
+                        {product.stockStatus === StockStatus.OutOfStock ? "Out of stock" : "In stock"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4">
+                      <Status status={status} />
+                    </td>
+                  </tr>
+                );
+              })}
+              {!productGrowthQuery.isLoading && (productGrowthQuery.data?.items.length ?? 0) === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#8a92a4]">
+                    No product activity yet.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
       </section>
 
       <section className="grid gap-5 md:grid-cols-3">
-        <QuickCard href="/inbox" icon={<Users size={18} />} title="Unified inbox" detail="18 conversations waiting · 3 need you" />
-        <QuickCard href="/negotiations" icon={<TagIcon />} title="Active negotiations" detail="3 buyers are currently bargaining" />
-        <QuickCard href="/restock" icon={<Package size={18} />} title="Restock opportunity" detail="5 products show real demand signals" />
+        <QuickCard
+          href="/inbox"
+          icon={<Users size={18} />}
+          title="Unified inbox"
+          detail={
+            attentionConversationsQuery.data
+              ? `${attentionConversationsQuery.data.totalCount} conversation${attentionConversationsQuery.data.totalCount === 1 ? "" : "s"} need you`
+              : "Loading…"
+          }
+        />
+        <QuickCard
+          href="/negotiations"
+          icon={<TagIcon />}
+          title="Active negotiations"
+          detail={
+            activeNegotiationsQuery.data
+              ? `${activeNegotiationsQuery.data.totalCount} buyer${activeNegotiationsQuery.data.totalCount === 1 ? " is" : "s are"} currently bargaining`
+              : "Loading…"
+          }
+        />
+        <QuickCard
+          href="/restock"
+          icon={<Package size={18} />}
+          title="Restock opportunity"
+          detail={
+            restockTopProduct
+              ? `${restockPendingQuery.data?.length} product${(restockPendingQuery.data?.length ?? 0) === 1 ? "" : "s"} show real demand signals`
+              : "No restock signals right now"
+          }
+        />
       </section>
     </div>
   );
@@ -250,14 +402,12 @@ function MetricCard({
   icon,
   label,
   value,
-  change,
   note,
   danger,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
-  change: string;
   note: string;
   danger?: boolean;
 }) {
@@ -267,9 +417,6 @@ function MetricCard({
         <div className={`grid h-9 w-9 place-items-center rounded-xl ${danger ? "bg-[#fff0ef] text-[#d65353]" : "bg-[#f0f0ff] text-[#5557d9]"}`}>
           {icon}
         </div>
-        <span className={`rounded-full px-2 py-1 text-[9px] font-bold ${danger ? "bg-[#fff0ef] text-[#d65353]" : "bg-[#edf8f2] text-[#1b9b61]"}`}>
-          {change}
-        </span>
       </div>
       <p className="mt-4 text-[11px] font-medium text-[#8991a4]">{label}</p>
       <div className="mt-1 flex items-end gap-2">
@@ -300,7 +447,6 @@ function ActionIcon({ type }: { type: string }) {
 function Status({ status }: { status: string }) {
   const map: Record<string, string> = {
     Healthy: "bg-[#edf8f2] text-[#1b9b61]",
-    Strong: "bg-[#edf8f2] text-[#1b9b61]",
     Restock: "bg-[#fff7e8] text-[#b97809]",
     Stale: "bg-[#fff0ef] text-[#d65353]",
   };
@@ -312,17 +458,6 @@ function Stat({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl bg-[#f8f9fb] p-3">
       <p className="text-[10px] text-[#8d95a5]">{label}</p>
       <p className="mt-1 text-sm font-bold text-[#272c3d]">{value}</p>
-    </div>
-  );
-}
-
-function MiniChart() {
-  const points = [24, 42, 31, 58, 48, 72, 64, 84, 73, 91, 78, 96];
-  return (
-    <div className="mt-5 flex h-24 items-end gap-1.5">
-      {points.map((height, index) => (
-        <div key={index} className="flex-1 rounded-t-md bg-[#dedeff] transition hover:bg-[#8b8dea]" style={{ height: `${height}%` }} />
-      ))}
     </div>
   );
 }

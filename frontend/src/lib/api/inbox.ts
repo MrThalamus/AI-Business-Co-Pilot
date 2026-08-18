@@ -3,6 +3,7 @@ import type {
   ConversationDetailResponse,
   ConversationResponse,
   ConversationStatus,
+  GenerateDraftRequest,
   PagedResult,
   SendReplyRequest,
 } from '@/types/api';
@@ -22,8 +23,8 @@ export function getConversation(id: string): Promise<ConversationDetailResponse>
   return apiFetch<ConversationDetailResponse>(`${BASE}/conversations/${id}`);
 }
 
-export function draftReply(id: string): Promise<ConversationResponse> {
-  return apiFetch<ConversationResponse>(`${BASE}/conversations/${id}/draft`, { method: 'POST' });
+export function draftReply(id: string, request: GenerateDraftRequest = {}): Promise<ConversationResponse> {
+  return apiFetch<ConversationResponse>(`${BASE}/conversations/${id}/draft`, { method: 'POST', body: request });
 }
 
 export function sendReply(id: string, request: SendReplyRequest): Promise<ConversationResponse> {

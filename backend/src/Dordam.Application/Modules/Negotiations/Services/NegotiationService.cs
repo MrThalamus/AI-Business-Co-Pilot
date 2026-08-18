@@ -260,7 +260,7 @@ public class NegotiationService(
 
         if (negotiation.ConversationId is { } conversationId)
         {
-            await StageConfirmationAsync(businessId, conversationId, negotiation, finalPrice, ct);
+            await StageConfirmationAsync(businessId, conversationId, negotiation, finalPrice, request.Language, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -319,7 +319,12 @@ public class NegotiationService(
     /// draft in this codebase uses.
     /// </summary>
     private async Task StageConfirmationAsync(
-        Guid businessId, Guid conversationId, Negotiation negotiation, decimal finalPrice, CancellationToken ct)
+        Guid businessId,
+        Guid conversationId,
+        Negotiation negotiation,
+        decimal finalPrice,
+        string? language,
+        CancellationToken ct)
     {
         var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == conversationId, ct);
 
@@ -351,7 +356,7 @@ public class NegotiationService(
                     Decision: NegotiationDecision.Accept,
                     PriceToState: finalPrice,
                     OwnerStyleSamples: styleSamples,
-                    PreferredLanguage: "banglish"),
+                    PreferredLanguage: language ?? business.PreferredLanguage),
                 ct);
 
             conversation.SuggestedReply = phrase.Reply;

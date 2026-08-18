@@ -49,3 +49,11 @@ public class SetPostAutoReplyRequest
     [MaxLength(500)]
     public string? Instructions { get; set; }
 }
+
+/// <summary>Re-runs classification/suggestion for a comment, optionally in a different language.</summary>
+public class ReclassifyCommentRequest
+{
+    /// <summary>bangla, banglish, or english. Null uses the business's default language.</summary>
+    [RegularExpression("^(bangla|banglish|english)$")]
+    public string? Language { get; set; }
+}

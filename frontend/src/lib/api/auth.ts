@@ -1,5 +1,11 @@
 import { apiFetch } from '@/lib/api/client';
-import type { AuthResponse, BusinessProfileResponse, LoginRequest, RegisterRequest } from '@/types/api';
+import type {
+  AuthResponse,
+  BusinessProfileResponse,
+  LoginRequest,
+  RegisterRequest,
+  UpdatePreferredLanguageRequest,
+} from '@/types/api';
 
 export function register(request: RegisterRequest): Promise<AuthResponse> {
   return apiFetch<AuthResponse>('/api/auth/register', { method: 'POST', body: request });
@@ -11,4 +17,8 @@ export function login(request: LoginRequest): Promise<AuthResponse> {
 
 export function me(): Promise<BusinessProfileResponse> {
   return apiFetch<BusinessProfileResponse>('/api/auth/me');
+}
+
+export function updatePreferences(request: UpdatePreferredLanguageRequest): Promise<BusinessProfileResponse> {
+  return apiFetch<BusinessProfileResponse>('/api/auth/preferences', { method: 'PATCH', body: request });
 }

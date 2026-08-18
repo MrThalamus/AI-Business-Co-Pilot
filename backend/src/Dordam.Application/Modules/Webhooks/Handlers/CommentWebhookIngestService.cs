@@ -121,6 +121,6 @@ public class CommentWebhookIngestService(
 
         // Best-effort: a classification failure here is not a delivery failure — the comment sits
         // as Received and can be reclassified. ClassifyAsync already logs and degrades gracefully.
-        await comments.ClassifyAsync(comment.Id, ct);
+        await comments.ClassifyAsync(comment.Id, ct: ct);
     }
 }

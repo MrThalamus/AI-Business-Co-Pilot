@@ -222,7 +222,7 @@ public class PostService(
                     Price: post.Product?.Price ?? 0m,
                     InStock: post.Product is null || post.Product.StockStatus == StockStatus.InStock,
                     OwnerStyleSamples: styleSamples,
-                    PreferredLanguage: request.Language),
+                    PreferredLanguage: request.Language ?? business.PreferredLanguage),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

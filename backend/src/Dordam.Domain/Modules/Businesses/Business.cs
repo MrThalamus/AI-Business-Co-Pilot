@@ -67,6 +67,14 @@ public class Business : BaseEntity
     /// <summary>Set once the owner has completed tone calibration.</summary>
     public DateTimeOffset? StyleCalibratedAtUtc { get; set; }
 
+    /// <summary>
+    /// "bangla", "banglish", or "english" — the default register for every AI generation point
+    /// (captions, DM drafts, comment replies, negotiation phrasing). A single per-request override
+    /// (e.g. Marketing's per-post language, Inbox's per-regenerate language) beats this default for
+    /// that one call only; nothing changes this value except the owner explicitly saving it.
+    /// </summary>
+    public string PreferredLanguage { get; set; } = "banglish";
+
     // --- navigation ---
 
     public ICollection<Product> Products { get; set; } = [];

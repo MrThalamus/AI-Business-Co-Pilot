@@ -192,7 +192,7 @@ public class CommentWebhookIngestServiceTests : IDisposable
         public Task<Result<CommentResponse>> GetAsync(Guid id, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
-        public Task<Result<CommentResponse>> ClassifyAsync(Guid id, CancellationToken ct = default)
+        public Task<Result<CommentResponse>> ClassifyAsync(Guid id, string? language = null, CancellationToken ct = default)
         {
             ClassifyCallCount++;
 

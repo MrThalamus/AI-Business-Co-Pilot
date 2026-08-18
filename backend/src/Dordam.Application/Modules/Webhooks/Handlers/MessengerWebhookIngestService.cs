@@ -1,3 +1,4 @@
+using Dordam.Application.Common.Interfaces.Meta;
 using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Modules.Inbox.Services;
@@ -19,6 +20,8 @@ public class MessengerWebhookIngestService(
     IDordamDbContext db,
     ITenantProvider tenant,
     IInboxService inbox,
+    ITokenProtector tokenProtector,
+    IMessengerProfileClient profileClient,
     ILogger<MessengerWebhookIngestService> logger) : IMessengerWebhookIngestService
 {
     public async Task IngestAsync(MetaWebhookEntry entry, CancellationToken ct = default)
@@ -97,6 +100,7 @@ public class MessengerWebhookIngestService(
             };
 
             db.Conversations.Add(conversation);
+            conversation.CustomerName = await LookUpCustomerNameAsync(businessId, senderId, ct);
         }
 
         conversation.LastMessageAtUtc = sentAtUtc;
@@ -128,8 +132,51 @@ public class MessengerWebhookIngestService(
         }
 
         // Best-effort: a draft that fails to generate here is not a delivery failure — the owner
-        // can still open the thread and generate one manually. GenerateDraftAsync already logs and
-        // leaves the conversation in a sane state on failure.
-        await inbox.GenerateDraftAsync(conversation.Id, ct);
+        // can still open the thread and generate one manually. The try/catch is real defense here,
+        // not decoration: an unhandled exception at this point would 500 the webhook receive
+        // endpoint, and Meta throttles/stops delivering further events to a Page whose webhook
+        // keeps failing — silently cutting off every other sender's messages too.
+        try
+        {
+            await inbox.GenerateDraftAsync(conversation.Id, ct: ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Draft generation failed for conversation {ConversationId}.", conversation.Id);
+        }
+    }
+
+    /// <summary>
+    /// Best-effort only: a missing name just leaves the conversation showing a generic label, so
+    /// any failure here (no Page connected, expired token, Graph rejecting the lookup) is logged
+    /// and swallowed rather than allowed to break message ingest.
+    /// </summary>
+    private async Task<string?> LookUpCustomerNameAsync(Guid businessId, string psid, CancellationToken ct)
+    {
+        var business = await db.Businesses.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business?.EncryptedPageAccessToken is null)
+        {
+            return null;
+        }
+
+        var pageToken = tokenProtector.Unprotect(business.EncryptedPageAccessToken);
+
+        if (pageToken is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await profileClient.GetUserNameAsync(psid, pageToken, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogInformation(ex, "Could not look up a Messenger sender's name.");
+
+            return null;
+        }
     }
 }

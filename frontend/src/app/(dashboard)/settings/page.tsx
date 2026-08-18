@@ -1,18 +1,41 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Badge, Card, PageIntro } from '@/components/UI';
+import { LanguageSelect } from '@/components/LanguageSelect';
 import { ApiError } from '@/lib/api/client';
+import * as authApi from '@/lib/api/auth';
 import * as integrationsApi from '@/lib/api/integrations';
+import { useAuth } from '@/lib/auth/AuthProvider';
+import type { AiLanguage } from '@/types/api';
 
 export default function Settings() {
+  const { business, refreshBusiness } = useAuth();
   const [reconnectError, setReconnectError] = useState<string | null>(null);
   const [isReconnecting, setIsReconnecting] = useState(false);
+  const [language, setLanguage] = useState<AiLanguage>(business?.preferredLanguage ?? 'banglish');
+  const [languageSaved, setLanguageSaved] = useState(false);
+
+  // Reset the local selection if the business profile itself changes underneath us (e.g. a
+  // refresh) — during render, same pattern as elsewhere in this app.
+  const [syncedLanguage, setSyncedLanguage] = useState(business?.preferredLanguage);
+  if (business && business.preferredLanguage !== syncedLanguage) {
+    setSyncedLanguage(business.preferredLanguage);
+    setLanguage(business.preferredLanguage);
+  }
 
   const connectionQuery = useQuery({
     queryKey: ['facebook-connection'],
     queryFn: integrationsApi.getConnectionStatus,
+  });
+
+  const languageMutation = useMutation({
+    mutationFn: () => authApi.updatePreferences({ preferredLanguage: language }),
+    onSuccess: async () => {
+      setLanguageSaved(true);
+      await refreshBusiness();
+    },
   });
 
   async function handleReconnect() {
@@ -74,6 +97,44 @@ export default function Settings() {
             <div className="switch on"><span /></div>
           </div>
           <button className="btn btn-primary" style={{ marginTop: 14 }}>Run calibration</button>
+        </Card>
+
+        <Card className="card-pad">
+          <h3 className="section-title">AI generation language</h3>
+          <p className="section-sub">
+            The default register for every AI-generated caption, DM draft, comment reply and
+            negotiation message. Marketing, Inbox and Comments can each override this for a single
+            generation without changing your default.
+          </p>
+          <div className="field" style={{ marginTop: 14 }}>
+            <label>Default language</label>
+            <LanguageSelect
+              value={language}
+              onChange={(next) => {
+                setLanguage(next);
+                setLanguageSaved(false);
+              }}
+              className="btn"
+            />
+          </div>
+          {languageMutation.isError && (
+            <div className="alert" style={{ marginTop: 10, color: '#b91c1c' }}>
+              {languageMutation.error instanceof ApiError
+                ? languageMutation.error.message
+                : 'Could not save this preference.'}
+            </div>
+          )}
+          {languageSaved && !languageMutation.isPending && (
+            <div className="alert green" style={{ marginTop: 10 }}>Saved.</div>
+          )}
+          <button
+            className="btn btn-primary"
+            style={{ marginTop: 14 }}
+            onClick={() => languageMutation.mutate()}
+            disabled={languageMutation.isPending || language === business?.preferredLanguage}
+          >
+            {languageMutation.isPending ? 'Saving…' : 'Save language'}
+          </button>
         </Card>
 
         <Card className="card-pad">

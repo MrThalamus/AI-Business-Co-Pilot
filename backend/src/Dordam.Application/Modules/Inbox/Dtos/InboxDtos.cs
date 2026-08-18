@@ -66,3 +66,11 @@ public class SendReplyRequest
     [MaxLength(4000)]
     public string Text { get; set; } = null!;
 }
+
+/// <summary>Regenerates the draft, optionally in a different language than the business default.</summary>
+public class GenerateDraftRequest
+{
+    /// <summary>bangla, banglish, or english. Null uses the business's default language.</summary>
+    [RegularExpression("^(bangla|banglish|english)$")]
+    public string? Language { get; set; }
+}
