@@ -4,8 +4,10 @@ using Dordam.Application.Common.Interfaces.Meta;
 using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Interfaces.Storage;
+using Dordam.Application.Modules.Admin.Services;
 using Dordam.Infrastructure.Ai.Providers;
 using Dordam.Infrastructure.Configuration;
+using Dordam.Infrastructure.Identity.Admin;
 using Dordam.Infrastructure.Identity.Jwt;
 using Dordam.Infrastructure.Identity.Passwords;
 using Dordam.Infrastructure.Imaging.Providers;
@@ -36,6 +38,7 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<AdminSeedOptions>(configuration.GetSection(AdminSeedOptions.SectionName));
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.Configure<RemoveBgOptions>(configuration.GetSection(RemoveBgOptions.SectionName));
@@ -61,6 +64,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IAdminSeedService, AdminSeedService>();
 
         // Page access tokens are encrypted at rest with the app's Data Protection key ring.
         //

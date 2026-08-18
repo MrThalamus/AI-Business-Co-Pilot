@@ -81,6 +81,9 @@ public class BusinessProfileResponse
 
     /// <summary>bangla, banglish, or english. The default register for every AI generation point.</summary>
     public string PreferredLanguage { get; set; } = "banglish";
+
+    /// <summary>"Owner" or "Admin" — lets the frontend route a platform admin to its own area.</summary>
+    public string Role { get; set; } = "Owner";
 }
 
 /// <summary>Updates the owner's default language for AI generation.</summary>

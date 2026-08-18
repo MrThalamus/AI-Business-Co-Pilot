@@ -30,6 +30,7 @@ public class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenService
             new Claim(JwtRegisteredClaimNames.Sub, business.Id.ToString()),
             new Claim(DordamClaims.BusinessId, business.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, business.Email),
+            new Claim(ClaimTypes.Role, business.Role.ToString()),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.CreateVersion7().ToString()),
         ]);
 

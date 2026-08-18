@@ -3,6 +3,7 @@ using Dordam.Api.Middleware;
 using Dordam.Api.Security;
 using Dordam.Application;
 using Dordam.Application.Common.Interfaces.Security;
+using Dordam.Application.Modules.Admin.Services;
 using Dordam.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -61,6 +62,12 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Idempotent and silent when Admin:Email/Admin:Password are not configured — see AdminSeedService.
+using (var seedScope = app.Services.CreateScope())
+{
+    await seedScope.ServiceProvider.GetRequiredService<IAdminSeedService>().SeedAsync();
+}
 
 // First in the pipeline: an unhandled exception anywhere below becomes a ProblemDetails response
 // with the stack trace logged rather than sent to the caller.

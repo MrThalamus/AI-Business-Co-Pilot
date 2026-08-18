@@ -121,6 +121,7 @@ export interface BusinessProfileResponse {
   facebookPageName: string | null;
   styleCalibrated: boolean;
   preferredLanguage: AiLanguage;
+  role: 'Owner' | 'Admin';
 }
 
 export interface UpdatePreferredLanguageRequest {
@@ -437,4 +438,33 @@ export interface ProductGrowthResponse {
   lastInquiryAtUtc: string | null;
   lastSaleAtUtc: string | null;
   lastCalculatedAtUtc: string | null;
+}
+
+// --- admin ---
+
+export interface AdminBusinessSummaryResponse {
+  id: string;
+  businessName: string;
+  email: string;
+  signupAtUtc: string;
+  facebookConnected: boolean;
+  facebookPageName: string | null;
+  productCount: number;
+  conversationCount: number;
+  commentsHandledCount: number;
+  lastActivityAtUtc: string;
+}
+
+export interface AdminBusinessDetailResponse extends AdminBusinessSummaryResponse {
+  totalCommentsCount: number;
+  negotiationCount: number;
+  restockNotificationsSentCount: number;
+}
+
+export interface AdminPlatformStatsResponse {
+  registeredBusinessCount: number;
+  facebookConnectedCount: number;
+  totalConversationCount: number;
+  totalCommentsHandledCount: number;
+  signupsLast30DaysCount: number;
 }

@@ -1,4 +1,6 @@
 using System.Text;
+using Dordam.Application.Common.Security;
+using Dordam.Domain.Enums;
 using Dordam.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -38,7 +40,11 @@ public static class AuthenticationExtensions
                 };
             });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(DordamPolicies.AdminOnly, policy =>
+                policy.RequireRole(UserRole.Admin.ToString()));
+        });
 
         return services;
     }

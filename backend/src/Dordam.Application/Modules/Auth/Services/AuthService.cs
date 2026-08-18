@@ -157,6 +157,7 @@ public class AuthService(
         FacebookPageName = business.FacebookPageName,
         StyleCalibrated = business.StyleCalibratedAtUtc is not null,
         PreferredLanguage = business.PreferredLanguage,
+        Role = business.Role.ToString(),
     };
 
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();

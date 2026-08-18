@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
+import { readStoredAuth } from '@/lib/auth/token';
 
 export default function Login() {
   const { login } = useAuth();
@@ -21,7 +22,11 @@ export default function Login() {
 
     try {
       await login({ email, password });
-      router.push('/overview');
+
+      // Platform admins have no products/inbox/etc. of their own — send them straight to their
+      // own control panel instead of the empty seller dashboard.
+      const business = readStoredAuth()?.business;
+      router.push(business?.role === 'Admin' ? '/admin' : '/overview');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not sign in. Try again.');
     } finally {

@@ -104,3 +104,15 @@ public enum StyleSampleSource
     CalibrationAnswer = 0,
     PastSentMessage = 1,
 }
+
+/// <summary>
+/// What a signed-in account may do. <see cref="Owner"/> is a seller running their own business;
+/// <see cref="Admin"/> is platform staff with read-only visibility across every business. Nothing
+/// about a business's own data or permissions changes based on this — it only gates the
+/// <c>/api/admin</c> surface.
+/// </summary>
+public enum UserRole
+{
+    Owner = 0,
+    Admin = 1,
+}

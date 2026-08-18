@@ -26,6 +26,10 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
         builder.Property(b => b.FacebookUserId).HasMaxLength(64);
         builder.Property(b => b.PreferredLanguage).HasMaxLength(16).IsRequired();
 
+        // Stored as text, not the enum's underlying int, so the column stays readable in the
+        // database and adding a future role can never silently shift what an existing row means.
+        builder.Property(b => b.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
+
         builder.Ignore(b => b.IsFacebookConnected);
 
         builder.HasIndex(b => b.Email).IsUnique();

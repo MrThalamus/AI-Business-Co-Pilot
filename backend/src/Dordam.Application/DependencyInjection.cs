@@ -1,3 +1,4 @@
+using Dordam.Application.Modules.Admin.Services;
 using Dordam.Application.Modules.Analytics.Services;
 using Dordam.Application.Modules.Auth.Services;
 using Dordam.Application.Modules.Comments.Services;
@@ -29,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<ICommentService, CommentService>();
         services.AddScoped<ICommentWebhookIngestService, CommentWebhookIngestService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
+        services.AddScoped<IAdminOverviewService, AdminOverviewService>();
 
         // Injected rather than DateTimeOffset.UtcNow so expiry and single-use consumption can be
         // tested without waiting for real minutes to pass.

@@ -1,4 +1,5 @@
 using Dordam.Domain.Common;
+using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
 using Dordam.Domain.Modules.Marketing;
@@ -18,6 +19,12 @@ public class Business : BaseEntity
     public string Email { get; set; } = null!;
 
     public string PasswordHash { get; set; } = null!;
+
+    /// <summary>
+    /// Always <see cref="UserRole.Owner"/> for a business that registered itself — only the
+    /// admin seed at startup ever creates an <see cref="UserRole.Admin"/> row.
+    /// </summary>
+    public UserRole Role { get; set; } = UserRole.Owner;
 
     // --- business profile ---
 

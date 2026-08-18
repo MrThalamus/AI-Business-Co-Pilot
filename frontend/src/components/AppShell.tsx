@@ -8,7 +8,7 @@ import * as integrationsApi from '@/lib/api/integrations';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
 
-const nav = [
+const ownerNav = [
   { label: 'Overview', href: '/overview', icon: '⌂' },
   { label: 'Inbox', href: '/inbox', icon: '✉' },
   { label: 'Comments', href: '/comments', icon: '◌' },
@@ -18,6 +18,13 @@ const nav = [
   { label: 'Analytics', href: '/analytics', icon: '▥' },
   { label: 'Restock', href: '/restock', icon: '□' },
   { label: 'Products', href: '/products', icon: '◇' },
+];
+
+// Platform admins are not sellers — they see none of the seller workspace, only their own
+// read-only overview across every business.
+const adminNav = [
+  { label: 'Overview', href: '/admin', icon: '🛡' },
+  { label: 'Businesses', href: '/admin/businesses', icon: '🏬' },
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -34,16 +41,32 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // hydration, not a client-side transition), and the hook's SSR snapshot is always null — a stale
   // read from that render pass could fire this redirect even though localStorage already has a
   // valid token, bouncing a genuinely signed-in owner back to /login mid-connect.
+  //
+  // Also keeps the two areas separate: an admin has no seller data to land on, and a seller has no
+  // business browsing /admin/* — either landing in the wrong area gets bounced to their own home.
   useEffect(() => {
-    if (!readStoredAuth()) {
+    const stored = readStoredAuth();
+
+    if (!stored) {
       router.replace('/login');
+      return;
     }
-  }, [business, router]);
+
+    const isAdminPath = pathname.startsWith('/admin');
+
+    if (stored.business.role === 'Admin' && !isAdminPath) {
+      router.replace('/admin');
+    } else if (stored.business.role !== 'Admin' && isAdminPath) {
+      router.replace('/overview');
+    }
+  }, [business, pathname, router]);
+
+  const isAdmin = business?.role === 'Admin';
 
   const connectionQuery = useQuery({
     queryKey: ['facebook-connection'],
     queryFn: integrationsApi.getConnectionStatus,
-    enabled: !!business,
+    enabled: !!business && !isAdmin,
   });
 
   if (!business) {
@@ -77,8 +100,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <nav className="sidebar-nav">
-          <div className="nav-section">Workspace</div>
-          {nav.map((item) => {
+          <div className="nav-section">{isAdmin ? 'Admin' : 'Workspace'}</div>
+          {(isAdmin ? adminNav : ownerNav).map((item) => {
             const active = pathname === item.href || pathname.startsWith(item.href + '/');
             return (
               <Link
@@ -91,23 +114,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-          <div className="nav-section">Account</div>
-          <Link
-            className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}
-            href="/settings"
-            onClick={() => setIsMenuOpen(false)}
-          >
-            <span className="nav-icon">⚙</span>Settings
-          </Link>
+          {!isAdmin && (
+            <>
+              <div className="nav-section">Account</div>
+              <Link
+                className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}
+                href="/settings"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                <span className="nav-icon">⚙</span>Settings
+              </Link>
+            </>
+          )}
         </nav>
         <div className="sidebar-bottom">
-          <div className="connection">
-            <div className="connection-row">
-              <span className="dot" style={{ background: connection?.connected ? '#22c55e' : '#9ca3af' }} />
-              <span>{connection?.connected ? 'Facebook Page connected' : 'No Facebook Page connected'}</span>
+          {!isAdmin && (
+            <div className="connection">
+              <div className="connection-row">
+                <span className="dot" style={{ background: connection?.connected ? '#22c55e' : '#9ca3af' }} />
+                <span>{connection?.connected ? 'Facebook Page connected' : 'No Facebook Page connected'}</span>
+              </div>
+              <small>{connection?.connected ? connection.pageName : 'Connect a Page in Settings'}</small>
             </div>
-            <small>{connection?.connected ? connection.pageName : 'Connect a Page in Settings'}</small>
-          </div>
+          )}
           <div className="user-mini">
             <div className="avatar">{initials || 'SA'}</div>
             <div className="user-info">
@@ -142,6 +171,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function titleFor(path: string, ownerName: string) {
+  if (path.startsWith('/admin/businesses/')) return 'Business Detail';
+  if (path.startsWith('/admin/businesses')) return 'Businesses';
+  if (path.startsWith('/admin')) return 'Admin Control Panel';
   if (path.startsWith('/overview')) return `Good to see you, ${ownerName.split(' ')[0]}`;
   if (path.startsWith('/inbox')) return 'Unified Inbox';
   if (path.startsWith('/comments')) return 'Comment Handling';
