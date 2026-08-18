@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — Dordam (দরদাম)</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #1a1a1a; }
+  h1 { font-size: 1.6rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  code { background: #f2f2f2; padding: 2px 6px; border-radius: 4px; }
+  footer { margin-top: 3rem; color: #666; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Privacy Policy — Dordam (দরদাম)</h1>
+<p><strong>Last updated:</strong> 2026-08-18</p>
+
+<p>
+Dordam ("the Service") is an AI business operations co-pilot for small online sellers on Facebook.
+This policy explains what data we collect through our integration with Meta's platforms (Facebook
+Pages, Messenger) and how it is used.
+</p>
+
+<h2>Who this applies to</h2>
+<p>
+This policy covers (a) sellers ("Business Users") who connect their Facebook Page to Dordam, and
+(b) their customers who message or comment on that Page ("Customers"). Dordam is a business tool
+used by the Business User — Customers do not create accounts with Dordam directly.
+</p>
+
+<h2>What we collect</h2>
+<ul>
+  <li><strong>From Business Users:</strong> account email, business name, product catalog (names,
+      prices, stock levels, descriptions), and a Facebook Page access token obtained through the
+      standard Facebook Login for Business OAuth flow.</li>
+  <li><strong>From Customers, via the connected Page:</strong> Messenger messages sent to the Page,
+      Page-post comments, and the sender's Facebook-assigned identifier (PSID) and, where available
+      via the Graph API, their public name — used solely to label the conversation for the Business
+      User.</li>
+</ul>
+
+<h2>How we use it</h2>
+<ul>
+  <li>To generate AI-drafted replies to customer messages and comments, which the Business User
+      reviews before anything is sent.</li>
+  <li>To match a customer's question against the seller's product catalog and verify real-time
+      price/stock facts before any reply references them.</li>
+  <li>To notify a customer, on the seller's behalf, when a product they asked about is back in
+      stock.</li>
+  <li>To publish seller-approved posts to the connected Facebook Page.</li>
+</ul>
+<p>We do not sell customer or business data, and we do not use it to train third-party AI models
+beyond the single request needed to draft a reply.</p>
+
+<h2>Storage and security</h2>
+<p>
+Data is stored in a PostgreSQL database isolated per business account (tenant). Facebook Page
+access tokens are encrypted at rest and are never logged or exposed to any Business User's browser
+in plaintext. Access to another business's data is not possible through the application.
+</p>
+
+<h2>Retention</h2>
+<p>
+Conversation and comment history is retained for as long as the Business User's account is active,
+since it is the basis for restock-notification history and business analytics. A Business User may
+request deletion of their account and all associated data at any time — see our
+<a href="./data-deletion.html">Data Deletion Instructions</a>.
+</p>
+
+<h2>Third parties</h2>
+<p>
+Dordam sends message text to a third-party AI provider (Google Gemini) solely to generate a draft
+reply, and to a background-removal API for product photo processing. Neither provider is given
+Facebook access tokens or account credentials.
+</p>
+
+<h2>Contact</h2>
+<p>
+For privacy questions or data requests, contact: <a href="mailto:primeclaude009@gmail.com">primeclaude009@gmail.com</a>
+</p>
+
+<footer>Dordam (দরদাম) — Bangladesh ICT and Innovation Awards 2026 submission.</footer>
+</body>
+</html>
