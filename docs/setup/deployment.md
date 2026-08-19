@@ -157,6 +157,20 @@ point, so reaching it at all is the stronger signal.
 
 ## Part 2 — Frontend on Vercel
 
+The frontend proxies its own `/api/*` requests through to Railway server-side (see
+`next.config.ts`), rather than the browser calling the Railway origin directly. This matters more
+than it sounds: with the frontend and backend on two different domains, the Facebook OAuth
+flow's binding cookie gets treated as state on an "intermediate" bounce domain during the
+redirect chain (frontend → backend → facebook.com → backend → frontend), and Chromium's Bounce
+Tracking Mitigation purges it mid-flow — the connect attempt then always comes back "expired",
+in every Chromium-based browser (Chrome, Brave, Edge), regardless of how fast it's completed.
+Proxying makes every request, including the OAuth callback, same-origin, so there's no
+intermediate domain for any browser to flag.
+
+That means two variables instead of one, and the same placeholder-then-fix pattern as `FRONTEND_URL`
+above, because `NEXT_PUBLIC_API_URL` needs to be **this app's own** origin — not known until Vercel
+assigns it on the first deploy.
+
 1. [vercel.com](https://vercel.com) → **Add New** → **Project** → import this repo.
 2. **Root Directory**: `frontend`. Vercel then detects Next.js on its own; leave the build and
    output settings at their defaults.
@@ -164,16 +178,20 @@ point, so reaching it at all is the stronger signal.
 
    | Variable | Value |
    |---|---|
-   | `NEXT_PUBLIC_API_URL` | `https://<your-app>.up.railway.app` |
+   | `NEXT_PUBLIC_API_URL` | `https://<your-app>.up.railway.app` *(placeholder — fixed in step 4)* |
+   | `API_PROXY_TARGET` | `https://<your-app>.up.railway.app` |
 
-   No trailing slash, no `/api` suffix — every call already supplies its own `/api/...` path.
-   Tick **Production**, **Preview**, and **Development**: the value is baked in at build time, so
-   a preview deploy built without it fails rather than falling back.
+   No trailing slash, no `/api` suffix on either — every call already supplies its own `/api/...`
+   path. Tick **Production** and **Preview** for both (Development only matters for `vercel dev`,
+   which local work doesn't use — `.env.local` covers that instead).
 
-4. Deploy, then copy the resulting `https://<project>.vercel.app`.
+4. Deploy. Copy the resulting `https://<project>.vercel.app`, then go back to **Variables** and
+   change `NEXT_PUBLIC_API_URL` to that URL (leave `API_PROXY_TARGET` pointing at Railway — that
+   one *is* supposed to stay the Railway origin permanently). **Redeploy** — Vercel does not
+   rebuild automatically on a variable change, and `NEXT_PUBLIC_*` is baked in at build time.
 
-If the build fails with `NEXT_PUBLIC_API_URL is not set`, the variable was added after the build
-started. Add it, then **Redeploy** — Vercel does not rebuild automatically on a variable change.
+If the build fails with `NEXT_PUBLIC_API_URL is not set`, a variable was added after the build
+started — add it and redeploy.
 
 ---
 
@@ -181,17 +199,22 @@ started. Add it, then **Redeploy** — Vercel does not rebuild automatically on 
 
 ### 3.1 Update the Meta app
 
+The redirect URI goes through the **Vercel** domain, not the Railway one directly — that's what
+keeps the whole OAuth round trip same-origin from the browser's perspective (see Part 2). The
+frontend's proxy forwards it on to Railway's actual callback endpoint.
+
 In the [Meta App Dashboard](https://developers.facebook.com/apps):
 
 - **Facebook Login → Settings → Valid OAuth Redirect URIs** — add:
 
   ```
-  https://<your-app>.up.railway.app/api/integrations/facebook/callback
+  https://<project>.vercel.app/api/integrations/facebook/callback
   ```
 
-  This must match `Meta__RedirectUri` **byte for byte**. The same string is used to build the
-  login dialog URL and to redeem the code; Facebook compares them, and a trailing slash or an
-  `http` vs `https` mismatch produces a login page that looks fine and never returns a code.
+  This must match `Meta__RedirectUri` (set in step 3.3, on Railway) **byte for byte**. The same
+  string is used to build the login dialog URL and to redeem the code; Facebook compares them,
+  and a trailing slash or an `http` vs `https` mismatch produces a login page that looks fine and
+  never returns a code.
 
 - **Webhooks → Page → Edit subscription**:
   - Callback URL: `https://<your-app>.up.railway.app/api/webhooks/meta`
@@ -214,7 +237,7 @@ Back in Railway → **Variables**, update:
 | Variable | Value |
 |---|---|
 | `FRONTEND_URL` | `https://<project>.vercel.app` (replaces the placeholder) |
-| `Meta__RedirectUri` | `https://<your-app>.up.railway.app/api/integrations/facebook/callback` |
+| `Meta__RedirectUri` | `https://<project>.vercel.app/api/integrations/facebook/callback` (the Vercel domain, proxied — not the Railway domain directly) |
 | `Meta__FrontendReturnUrl` | `https://<project>.vercel.app/settings/facebook` |
 
 Redeploy. This is the step that lets the dashboard call the API at all — until now CORS was still
