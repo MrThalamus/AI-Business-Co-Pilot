@@ -1,13 +1,23 @@
-﻿using Dordam.Api.Extensions;
+﻿using Dordam.Api.Configuration;
+using Dordam.Api.Extensions;
 using Dordam.Api.Middleware;
 using Dordam.Api.Security;
 using Dordam.Application;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Modules.Admin.Services;
 using Dordam.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Container hosts hand the port down in PORT; locally it is unset and launchSettings.json keeps
+// its say. See DeploymentConfiguration.ResolveBindingUrl for why this is not an unconditional
+// override.
+if (DeploymentConfiguration.ResolveBindingUrl(builder.Configuration) is { } bindingUrl)
+{
+    builder.WebHost.UseUrls(bindingUrl);
+}
 
 const string FrontendCors = "frontend";
 const string OAuthCallbackLimiter = "oauth-callback";
@@ -24,10 +34,21 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddDordamAuthentication(builder.Configuration);
 builder.Services.AddDordamSwagger();
 
+var allowedOrigins = DeploymentConfiguration.ResolveAllowedOrigins(builder.Configuration);
+
+// An API deployed with no allowed origin still serves webhooks but rejects every dashboard call,
+// which reads as a mysterious server fault rather than a missing setting. Fail at boot instead.
+if (allowedOrigins.Length == 0 && !builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException(
+        "No CORS origins are configured. Set FRONTEND_URL to the deployed frontend origin "
+        + "(for example https://dordam.vercel.app), or populate Cors:AllowedOrigins.");
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCors, policy => policy
-        .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+        .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()
 
@@ -73,13 +94,39 @@ using (var seedScope = app.Services.CreateScope())
 // with the stack trace logged rather than sent to the caller.
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+if (DeploymentConfiguration.IsSwaggerEnabled(app.Configuration, app.Environment))
 {
     app.UseSwagger();
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "Dordam API v1"));
 }
 
-app.UseHttpsRedirection();
+if (app.Environment.IsDevelopment())
+{
+    // Only meaningful when this process owns both an HTTP and an HTTPS port, which is the
+    // launchSettings "https" profile. Behind a TLS-terminating platform proxy there is no HTTPS
+    // port inside the container, so the same call would log a warning on every request and
+    // redirect nothing.
+    app.UseHttpsRedirection();
+}
+else
+{
+    // Railway terminates TLS at its edge and forwards plain HTTP into the container. Without
+    // this, Request.IsHttps is false for every request, and IntegrationsController downgrades the
+    // Facebook connect binding cookie to its unhardened dev variant on a connection that is
+    // actually HTTPS end to end.
+    //
+    // KnownProxies/KnownIPNetworks are cleared because the edge's address is not stable or
+    // published, which is the documented trade-off for this class of host: X-Forwarded-* becomes
+    // caller-influenced. Nothing here makes a trust decision from it — the rate limiters are
+    // global rather than per-IP, and the tenant always comes from the validated token.
+    app.UseForwardedHeaders(new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        KnownIPNetworks = { },
+        KnownProxies = { },
+    });
+}
+
 app.UseCors(FrontendCors);
 app.UseRateLimiter();
 app.UseAuthentication();

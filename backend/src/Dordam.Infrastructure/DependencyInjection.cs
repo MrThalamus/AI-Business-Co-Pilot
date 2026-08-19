@@ -6,6 +6,7 @@ using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Interfaces.Storage;
 using Dordam.Application.Modules.Admin.Services;
 using Dordam.Infrastructure.Ai.Providers;
+using Dordam.Infrastructure.BackgroundJobs.Jobs;
 using Dordam.Infrastructure.Configuration;
 using Dordam.Infrastructure.Identity.Admin;
 using Dordam.Infrastructure.Identity.Jwt;
@@ -44,12 +45,23 @@ public static class DependencyInjection
         services.Configure<RemoveBgOptions>(configuration.GetSection(RemoveBgOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.Configure<MetaOptions>(configuration.GetSection(MetaOptions.SectionName));
+        services.Configure<KeepAliveOptions>(configuration.GetSection(KeepAliveOptions.SectionName));
 
         services.AddSingleton<AuditingInterceptor>();
 
-        var connectionString = configuration.GetConnectionString("Default")
-            ?? throw new InvalidOperationException(
-                "Connection string 'Default' is not configured.");
+        // appsettings.json ships this key as an empty string so the shape is discoverable, which
+        // means a null check alone never fires — an unset connection string would reach Npgsql and
+        // surface later as a parse error with no hint about what to set.
+        var connectionString = configuration.GetConnectionString("Default");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Connection string 'Default' is not configured. In development set it with "
+                + "dotnet user-secrets; in a container set "
+                + "the environment variable ConnectionStrings__Default (note the double "
+                + "underscore) to the Supabase connection string.");
+        }
 
         services.AddDbContext<DordamDbContext>((provider, options) =>
         {
@@ -90,6 +102,10 @@ public static class DependencyInjection
         services.AddSingleton<IOAuthStateProtector, DataProtectionOAuthStateProtector>();
 
         services.AddSingleton<IFileStorage, LocalFileStorage>();
+
+        // Stops the free-tier Postgres instance being paused for inactivity. Opt-in via
+        // KeepAlive:Enabled, so it only runs where something is actually keeping it awake.
+        services.AddHostedService<DatabaseKeepAliveJob>();
 
         // remove.bg's free trial — no image provider budget, so this degrades to the same honest
         // "skipped" result as PassThroughImageRefiner (still registered, unused) whenever the key

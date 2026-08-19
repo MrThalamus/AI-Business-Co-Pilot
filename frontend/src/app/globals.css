@@ -222,3 +222,49 @@ button { cursor: pointer; }
   .sidebar-close{ display:flex; align-items:center; justify-content:center; }
   .sidebar-backdrop{ display:block; position:fixed; inset:0; background:rgba(17,24,39,.35); z-index:19; }
 }
+
+/* ---------------------------------------------------------------------------
+   Dordam public landing page ("/") — its own palette, scoped to .dordam-landing.
+   The signed-in dashboard above keeps the indigo system unchanged; these are
+   written as @theme tokens so the app can adopt them later without rework.
+
+   Every colour maps to a state the product actually has, rather than to a mood:
+   approve = the owner's tap, taka = money in motion, over = below the floor.
+   --------------------------------------------------------------------------- */
+@theme {
+  --color-ink: #131a17;
+  --color-paper: #f7f8f7;
+  --color-approve: #0c5c3d;
+  --color-taka: #b8730a;
+  --color-over: #b3261e;
+  --color-rule: #dfe4e0;
+
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  /* Noto Sans Bengali sits in the stack for ৳ (U+09F3) — the Latin faces do not
+     carry it, and without the fallback every price on the page breaks font
+     mid-number. */
+  --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
+  --font-bangla: var(--font-bengali), sans-serif;
+}
+
+.dordam-landing {
+  font-family: var(--font-body);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.dordam-landing :focus-visible {
+  outline: 2px solid var(--color-approve);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dordam-landing *,
+  .dordam-landing *::before,
+  .dordam-landing *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

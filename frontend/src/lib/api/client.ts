@@ -1,7 +1,39 @@
 import { readStoredAuth, writeStoredAuth } from '@/lib/auth/token';
 import type { ProblemDetails } from '@/types/api';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5112';
+const DEV_API_URL = 'http://localhost:5112';
+
+/**
+ * The one place the backend's address is decided.
+ *
+ * NEXT_PUBLIC_* values are inlined at build time, not read at runtime, so an unset variable here
+ * cannot be corrected by fixing the Vercel setting afterwards — the wrong URL is already compiled
+ * into the bundle. Throwing therefore fails the build, which is the last moment the mistake is
+ * still cheap. A production bundle that silently falls back to localhost instead would deploy
+ * green and then fail for every visitor, with a browser console error that points at the user's
+ * own machine rather than at the missing setting.
+ */
+function resolveApiUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+
+  if (configured) {
+    // Trailing slash trimmed so this stays byte-identical to the origin the backend's CORS
+    // list is built from — the Vercel and Railway dashboards both hand you a URL with one.
+    return configured.replace(/\/+$/, '');
+  }
+
+  if (process.env.NODE_ENV === 'development') {
+    return DEV_API_URL;
+  }
+
+  throw new Error(
+    'NEXT_PUBLIC_API_URL is not set. Set it to the deployed backend origin (for example '
+      + 'https://dordam-api.up.railway.app) in Vercel under Settings > Environment Variables, '
+      + 'or in frontend/.env.local for a local production build. See frontend/.env.example.',
+  );
+}
+
+const API_URL = resolveApiUrl();
 
 export class ApiError extends Error {
   status: number;

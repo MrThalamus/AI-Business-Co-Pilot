@@ -1,41 +1,52 @@
 'use client';
 
 import Link from 'next/link';
+import { Fraunces, IBM_Plex_Sans, Noto_Sans_Bengali } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { Badge, Card } from '@/components/UI';
+import { NegotiationThread } from '@/components/landing/NegotiationThread';
 import { readStoredAuth } from '@/lib/auth/token';
 
-const features = [
+// Display face is a warm serif rather than the category-standard grotesque: this page
+// argues for relief and human control, so the headline voice should read as a person,
+// not as a system. Body face is built for dense interface text; Bengali is loaded for
+// the ৳ glyph the Latin faces do not carry.
+const display = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap' });
+const body = IBM_Plex_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plex',
+  display: 'swap',
+});
+const bengali = Noto_Sans_Bengali({
+  subsets: ['bengali'],
+  variable: '--font-bengali',
+  display: 'swap',
+});
+
+// The day is a loop, not a line — you post, the comments come, it moves to DM, they
+// haggle, it sells out, and you post again. Deliberately unnumbered: the sequence is
+// real, but 01/02/03 would make six parallel tools look like six ordered steps.
+const day = [
   {
-    icon: '◌',
-    title: 'Comment handling',
-    text: 'Every comment on a post is classified and answered automatically — routine questions get an instant reply, anything else waits for you.',
+    lead: 'You post a product.',
+    text: 'Photo cleaned up, caption written in your voice. It waits in approvals until you publish it.',
   },
   {
-    icon: '✉',
-    title: 'Unified inbox',
-    text: 'Messenger, Instagram and WhatsApp DMs in one thread view, with an AI-drafted reply ready to send or edit.',
+    lead: 'The comments start.',
+    text: '“price?” “delivery ache?” — the routine ones get answered. Anything unusual is left alone and flagged for you.',
   },
   {
-    icon: '৳',
-    title: 'Price negotiation',
-    text: 'The co-pilot bargains inside the floor and discount bounds you set — it never settles below your line without asking you first.',
+    lead: 'It moves to DM.',
+    text: 'Every thread in one place, each with a reply already drafted the way you write.',
   },
   {
-    icon: '✦',
-    title: 'Product marketing',
-    text: 'Upload a photo, get a refined image and a generated caption back. Nothing publishes until you approve it.',
+    lead: 'They ask for last price.',
+    text: 'The counter is worked out against the floor you set. Under the line it stops and asks you.',
   },
   {
-    icon: '▥',
-    title: 'Growth analytics',
-    text: 'Rule-based signals on what is selling, what is going stale, and where customers are asking the most.',
-  },
-  {
-    icon: '□',
-    title: 'Restock alerts',
-    text: 'Everyone who asked about a sold-out product gets notified the moment it is back — automatically, only once.',
+    lead: 'It sells out.',
+    text: 'The people who asked about that exact product hear when it is back. Only them, only once.',
   },
 ];
 
@@ -52,123 +63,147 @@ export default function LandingPage() {
   }, [router]);
 
   return (
-    <div className="landing">
-      <nav className="landing-nav">
-        <div className="brand" style={{ padding: 0 }}>
-          <div className="brand-mark">C</div>
-          <div>
-            <div className="brand-title">Co-Pilot</div>
-            <div className="brand-sub">AI Business Operations</div>
-          </div>
-        </div>
-        <div className="landing-nav-actions">
-          <Link href="/login" className="btn">
+    <div
+      className={`${display.variable} ${body.variable} ${bengali.variable} dordam-landing min-h-screen`}
+    >
+      <nav className="mx-auto flex max-w-5xl items-center justify-between px-5 py-6 sm:px-8">
+        <span className="font-display text-[19px] font-semibold tracking-tight text-ink">
+          Dordam
+        </span>
+        <div className="flex items-center gap-5">
+          <Link
+            href="/login"
+            className="font-body text-[13px] font-medium text-ink/70 transition hover:text-ink"
+          >
             Log in
           </Link>
-          <Link href="/register" className="btn btn-primary">
-            Get started free
+          <Link
+            href="/register"
+            className="rounded-lg bg-ink px-4 py-2 font-body text-[13px] font-semibold text-paper transition hover:bg-ink/90"
+          >
+            Start free
           </Link>
         </div>
       </nav>
 
-      <header className="hero">
-        <div>
-          <span className="hero-eyebrow">Built for sellers in Bangladesh</span>
-          <h1 className="hero-title">
-            Run your Facebook &amp; Instagram shop with an <span>AI co-pilot</span>, not a spreadsheet
-          </h1>
-          <p className="hero-sub">
-            Comments answered, DMs drafted, prices negotiated within your limits, and stock-outs
-            followed up — all suggested by AI, all approved by you before anything goes out.
-          </p>
-          <div className="hero-actions">
-            <Link href="/register" className="btn btn-primary btn-lg">
-              Create your free account
-            </Link>
-            <Link href="/login" className="btn btn-lg">
-              I already have an account
-            </Link>
-          </div>
-          <p className="hero-note">No credit card. Connect your Facebook Page in a couple of clicks.</p>
-        </div>
+      <header className="mx-auto max-w-5xl px-5 pt-10 pb-4 sm:px-8 sm:pt-16">
+        <h1 className="max-w-2xl font-display text-[34px] leading-[1.1] font-semibold tracking-tight text-ink sm:text-[48px]">
+          They will always ask for last price.
+        </h1>
+        <p className="mt-5 max-w-xl font-body text-[15px] leading-relaxed text-ink/70 sm:text-[17px]">
+          Dordam drafts the reply, holds the floor you set, and waits for your tap. No message
+          reaches a customer until you send it.
+        </p>
 
-        <div className="hero-preview">
-          <Card className="card-pad preview-card">
-            <div className="row" style={{ marginBottom: 14 }}>
-              <div>
-                <div className="section-title">Good to see you, Karim</div>
-                <div className="section-sub">Here&apos;s what happened today</div>
-              </div>
-              <Badge tone="green">Page connected</Badge>
-            </div>
-            <div className="grid-2">
-              <div className="stat-card card">
-                <div className="stat-label">Comments handled</div>
-                <div className="stat-value" style={{ fontSize: 22 }}>
-                  38
-                </div>
-                <div className="stat-meta positive">32 auto-replied</div>
-              </div>
-              <div className="stat-card card">
-                <div className="stat-label">Open negotiations</div>
-                <div className="stat-value" style={{ fontSize: 22 }}>
-                  5
-                </div>
-                <div className="stat-meta">Within your bounds</div>
-              </div>
-            </div>
-            <div className="list" style={{ marginTop: 6 }}>
-              <div className="list-row">
-                <Badge tone="blue">DM</Badge>
-                <div className="list-main">
-                  <div className="list-title">&ldquo;Is the Jamdani saree still available?&rdquo;</div>
-                  <div className="list-text">AI drafted a reply · awaiting your send</div>
-                </div>
-              </div>
-              <div className="list-row">
-                <Badge tone="amber">Restock</Badge>
-                <div className="list-main">
-                  <div className="list-title">12 people waiting on &ldquo;Blue Panjabi, L&rdquo;</div>
-                  <div className="list-text">Notify them the moment it&apos;s back</div>
-                </div>
-              </div>
-            </div>
-          </Card>
+        <div className="mt-7 flex flex-wrap items-center gap-3">
+          <Link
+            href="/register"
+            className="rounded-lg bg-approve px-5 py-3 font-body text-[14px] font-semibold text-white transition hover:bg-approve/90"
+          >
+            Start free
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-lg border border-rule px-5 py-3 font-body text-[14px] font-semibold text-ink transition hover:border-ink/30"
+          >
+            I have an account
+          </Link>
         </div>
+        <p className="mt-4 font-body text-[12px] text-ink/45">
+          No card. Connect your Facebook Page in a couple of clicks.
+        </p>
       </header>
 
-      <section className="section" id="features">
-        <div className="section-head">
-          <div className="section-eyebrow">Everything in one place</div>
-          <h2 className="section-heading">Six modules, one AI operations layer</h2>
-          <p className="section-desc">
-            Turn on only what you need — every module fits around how you already run your shop.
-          </p>
-        </div>
-        <div className="feature-grid">
-          {features.map((f) => (
-            <Card className="feature-card" key={f.title}>
-              <div className="feature-icon">{f.icon}</div>
-              <div className="feature-title">{f.title}</div>
-              <div className="feature-text">{f.text}</div>
-            </Card>
+      {/* The thesis is the mechanic, so it sits directly under the headline rather than
+          as a screenshot beside it. */}
+      <section className="mx-auto max-w-5xl px-5 pt-8 pb-4 sm:px-8" aria-label="How a negotiation works">
+        <NegotiationThread />
+        <p className="mt-4 max-w-xl font-body text-[13px] leading-relaxed text-ink/55">
+          <span className="font-bangla text-ink/80">দরদাম</span> is the haggle itself — the back and
+          forth over price. It is the part of the day that eats the most time, so it is the part the
+          co-pilot is built around.
+        </p>
+      </section>
+
+      <section className="mx-auto max-w-5xl px-5 py-16 sm:px-8 sm:py-24">
+        <h2 className="max-w-lg font-display text-[26px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">
+          One day, one thread.
+        </h2>
+
+        <ol className="mt-9 max-w-2xl list-none border-l border-rule pl-6">
+          {day.map((step) => (
+            <li key={step.lead} className="relative pb-8 last:pb-0">
+              <span
+                aria-hidden="true"
+                className="absolute top-[7px] -left-[25px] size-2 rounded-full bg-approve"
+              />
+              <p className="font-body text-[15px] font-semibold text-ink">{step.lead}</p>
+              <p className="mt-1.5 font-body text-[14px] leading-relaxed text-ink/65">{step.text}</p>
+            </li>
           ))}
+        </ol>
+
+        <p className="mt-7 max-w-2xl border-l border-rule pl-6 font-body text-[14px] text-ink/45">
+          Then you post the next thing, and it starts again.
+        </p>
+      </section>
+
+      {/* Analytics is the one module that is not a step in the loop, so it is not drawn
+          as one. */}
+      <section className="mx-auto max-w-5xl px-5 pb-16 sm:px-8 sm:pb-24">
+        <div className="max-w-2xl border-t border-rule pt-8">
+          <h2 className="font-display text-[22px] font-semibold tracking-tight text-ink sm:text-[26px]">
+            Analytics is not a step.
+          </h2>
+          <p className="mt-3 font-body text-[14px] leading-relaxed text-ink/65">
+            It is the ledger you open when the day is done — what sold, what went quiet, and what
+            people kept asking for and could not get.
+          </p>
         </div>
       </section>
 
-      <div className="cta-band">
-        <h2>Ready to put your shop on autopilot?</h2>
-        <p>Set up takes a few minutes — connect your Page and the co-pilot starts suggesting right away.</p>
-        <Link href="/register" className="btn btn-primary btn-lg">
-          Create your free account
-        </Link>
-      </div>
+      <section className="mx-auto max-w-5xl px-5 pb-16 sm:px-8 sm:pb-24">
+        <div className="max-w-2xl border-t border-rule pt-8">
+          <h2 className="font-display text-[22px] font-semibold tracking-tight text-ink sm:text-[26px]">
+            Built with a real shop.
+          </h2>
+          <p className="mt-3 font-body text-[14px] leading-relaxed text-ink/65">
+            TechMart is the demo client — an actual business, not a logo on a wall.
+          </p>
+        </div>
+      </section>
 
-      <footer className="landing-footer">
-        <span>© {new Date().getFullYear()} Dordam. All rights reserved.</span>
-        <div className="footer-links">
-          <Link href="/login">Log in</Link>
-          <Link href="/register">Register</Link>
+      <section className="mx-auto max-w-5xl px-5 pb-20 sm:px-8 sm:pb-28">
+        <div className="border-t border-rule pt-10">
+          <h2 className="max-w-lg font-display text-[26px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">
+            Your floor. Your words. Your tap.
+          </h2>
+          <p className="mt-4 max-w-lg font-body text-[15px] leading-relaxed text-ink/65">
+            Connect your Page and the drafts start appearing. Send the ones you like.
+          </p>
+          <Link
+            href="/register"
+            className="mt-7 inline-flex rounded-lg bg-approve px-5 py-3 font-body text-[14px] font-semibold text-white transition hover:bg-approve/90"
+          >
+            Start free
+          </Link>
+        </div>
+      </section>
+
+      <footer className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 border-t border-rule px-5 py-7 sm:px-8">
+        <span className="font-body text-[12px] text-ink/45">
+          © {new Date().getFullYear()} Dordam
+        </span>
+        <div className="flex gap-5">
+          <Link href="/login" className="font-body text-[12px] text-ink/45 transition hover:text-ink">
+            Log in
+          </Link>
+          <Link
+            href="/register"
+            className="font-body text-[12px] text-ink/45 transition hover:text-ink"
+          >
+            Register
+          </Link>
         </div>
       </footer>
     </div>

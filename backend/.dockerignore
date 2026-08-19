@@ -1,0 +1,18 @@
+# Build outputs — the image builds from source, and copying these in both bloats the context and
+# risks a stale local DLL shadowing a freshly compiled one.
+**/bin/
+**/obj/
+**/TestResults/
+
+# Nothing under tests/ is published, so it has no business in the build context.
+tests/
+
+# Local-only state that must never be baked into an image.
+**/appsettings.Local.json
+**/secrets.json
+**/uploads/
+**/keys/
+**/*.user
+
+.git/
+.vs/
