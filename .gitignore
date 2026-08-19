@@ -37,8 +37,12 @@ next-env.d.ts
 !.env.example
 
 # ---------- Uploads / generated media ----------
+# NOTE: do not add a bare `storage/` rule here — core.ignorecase is true on Windows, so it
+# would match the source folders Dordam.Application/.../Storage and Dordam.Infrastructure/Storage
+# case-insensitively and silently drop them from every commit. This bit us once already; see the
+# "Prepare backend and frontend for deployment" commit. StorageOptions.LocalRootPath defaults to
+# "uploads", which the rule below already covers.
 uploads/
-storage/
 *.local
 
 # ---------- OS / editor ----------
