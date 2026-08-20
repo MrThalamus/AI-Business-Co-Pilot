@@ -15,4 +15,8 @@ public interface IAuthService
     /// <summary>Updates the owner's default AI generation language.</summary>
     Task<Result<BusinessProfileResponse>> UpdatePreferredLanguageAsync(
         UpdatePreferredLanguageRequest request, CancellationToken ct = default);
+
+    /// <summary>Turns DM auto-send on/off and sets its confidence threshold.</summary>
+    Task<Result<BusinessProfileResponse>> UpdateDmAutoReplySettingsAsync(
+        UpdateDmAutoReplySettingsRequest request, CancellationToken ct = default);
 }

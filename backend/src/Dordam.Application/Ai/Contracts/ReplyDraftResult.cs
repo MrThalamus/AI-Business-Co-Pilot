@@ -50,4 +50,18 @@ public class ReplyDraftResult
     /// non-empty <see cref="ReplyDraftRequest.Catalog"/>.
     /// </summary>
     public int? IdentifiedProductNumber { get; set; }
+
+    /// <summary>
+    /// One of the fixed categories the drafter is instructed to choose from — see
+    /// <c>ReplyPrompt</c>. Never trusted alone for auto-send eligibility: the caller checks it
+    /// against its own fixed whitelist too, the same way <c>CommentService</c> never trusts a
+    /// classified intent without its own <c>RoutineIntents</c> check.
+    /// </summary>
+    public string? Category { get; set; }
+
+    /// <summary>
+    /// The model's own opinion on whether this is generic and low-risk enough to auto-send. Only
+    /// one of several gates <c>AutoReplyDecisionEngine</c> applies — never sufficient on its own.
+    /// </summary>
+    public bool IsAutoReplyEligible { get; set; }
 }

@@ -26,6 +26,12 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
         builder.Property(b => b.FacebookUserId).HasMaxLength(64);
         builder.Property(b => b.PreferredLanguage).HasMaxLength(16).IsRequired();
 
+        // Fluent default, not just the C# property initializer — EF only reads the initializer for
+        // rows created through this DbContext. A raw INSERT (or a migration backfilling existing
+        // rows) needs the column default too, so a pre-existing business's threshold is never
+        // silently 0 the moment an owner flips DmAutoReplyEnabled on.
+        builder.Property(b => b.DmAutoReplyConfidenceThreshold).HasDefaultValue(0.95);
+
         // Stored as text, not the enum's underlying int, so the column stays readable in the
         // database and adding a future role can never silently shift what an existing row means.
         builder.Property(b => b.Role).HasConversion<string>().HasMaxLength(16).IsRequired();

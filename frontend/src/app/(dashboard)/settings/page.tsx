@@ -17,12 +17,25 @@ export default function Settings() {
   const [language, setLanguage] = useState<AiLanguage>(business?.preferredLanguage ?? 'banglish');
   const [languageSaved, setLanguageSaved] = useState(false);
 
+  const [dmAutoReplyEnabled, setDmAutoReplyEnabled] = useState(business?.dmAutoReplyEnabled ?? false);
+  const [dmAutoReplyThresholdPct, setDmAutoReplyThresholdPct] = useState(
+    Math.round((business?.dmAutoReplyConfidenceThreshold ?? 0.95) * 100),
+  );
+  const [dmAutoReplySaved, setDmAutoReplySaved] = useState(false);
+
   // Reset the local selection if the business profile itself changes underneath us (e.g. a
   // refresh) — during render, same pattern as elsewhere in this app.
   const [syncedLanguage, setSyncedLanguage] = useState(business?.preferredLanguage);
   if (business && business.preferredLanguage !== syncedLanguage) {
     setSyncedLanguage(business.preferredLanguage);
     setLanguage(business.preferredLanguage);
+  }
+
+  const [syncedDmAutoReplyEnabled, setSyncedDmAutoReplyEnabled] = useState(business?.dmAutoReplyEnabled);
+  if (business && business.dmAutoReplyEnabled !== syncedDmAutoReplyEnabled) {
+    setSyncedDmAutoReplyEnabled(business.dmAutoReplyEnabled);
+    setDmAutoReplyEnabled(business.dmAutoReplyEnabled);
+    setDmAutoReplyThresholdPct(Math.round(business.dmAutoReplyConfidenceThreshold * 100));
   }
 
   const connectionQuery = useQuery({
@@ -37,6 +50,22 @@ export default function Settings() {
       await refreshBusiness();
     },
   });
+
+  const dmAutoReplyMutation = useMutation({
+    mutationFn: () => authApi.updateDmAutoReplySettings({
+      enabled: dmAutoReplyEnabled,
+      confidenceThreshold: dmAutoReplyThresholdPct / 100,
+    }),
+    onSuccess: async () => {
+      setDmAutoReplySaved(true);
+      await refreshBusiness();
+    },
+  });
+
+  const dmAutoReplyDirty = business
+    ? dmAutoReplyEnabled !== business.dmAutoReplyEnabled
+      || dmAutoReplyThresholdPct !== Math.round(business.dmAutoReplyConfidenceThreshold * 100)
+    : false;
 
   async function handleReconnect() {
     setReconnectError(null);
@@ -134,6 +163,71 @@ export default function Settings() {
             disabled={languageMutation.isPending || language === business?.preferredLanguage}
           >
             {languageMutation.isPending ? 'Saving…' : 'Save language'}
+          </button>
+        </Card>
+
+        <Card className="card-pad">
+          <h3 className="section-title">DM auto-reply</h3>
+          <p className="section-sub">
+            Let generic, low-risk questions (greetings, hours, shipping, payment methods, listed
+            price, availability, general FAQ) send automatically once the AI is confident enough.
+            Negotiation, complaints and order-specific messages always wait for you, no matter what.
+          </p>
+
+          <div className="row" style={{ marginTop: 14 }}>
+            <span style={{ fontSize: 10 }}>Send routine replies automatically</span>
+            <button
+              type="button"
+              aria-pressed={dmAutoReplyEnabled}
+              className={`switch ${dmAutoReplyEnabled ? 'on' : ''}`}
+              style={{ border: 'none', cursor: 'pointer', padding: 3 }}
+              onClick={() => {
+                setDmAutoReplyEnabled((prev) => !prev);
+                setDmAutoReplySaved(false);
+              }}
+            >
+              <span />
+            </button>
+          </div>
+
+          <div className="field" style={{ marginTop: 14 }}>
+            <label>Minimum confidence to auto-send: {dmAutoReplyThresholdPct}%</label>
+            <input
+              type="range"
+              min={50}
+              max={100}
+              step={1}
+              value={dmAutoReplyThresholdPct}
+              onChange={(e) => {
+                setDmAutoReplyThresholdPct(Number(e.target.value));
+                setDmAutoReplySaved(false);
+              }}
+            />
+          </div>
+
+          <div className="alert amber" style={{ marginTop: 12 }}>
+            Start high and watch the auto-sent log for a while before lowering this — a stricter
+            bar sends less often but with fewer surprises.
+          </div>
+
+          {dmAutoReplyMutation.isError && (
+            <div className="alert" style={{ marginTop: 10, color: '#b91c1c' }}>
+              {dmAutoReplyMutation.error instanceof ApiError
+                ? dmAutoReplyMutation.error.message
+                : 'Could not save this setting.'}
+            </div>
+          )}
+          {dmAutoReplySaved && !dmAutoReplyMutation.isPending && (
+            <div className="alert green" style={{ marginTop: 10 }}>Saved.</div>
+          )}
+
+          <button
+            className="btn btn-primary"
+            style={{ marginTop: 14 }}
+            onClick={() => dmAutoReplyMutation.mutate()}
+            disabled={dmAutoReplyMutation.isPending || !dmAutoReplyDirty}
+          >
+            {dmAutoReplyMutation.isPending ? 'Saving…' : 'Save auto-reply settings'}
           </button>
         </Card>
 

@@ -71,6 +71,14 @@ public class Business : BaseEntity
 
     public bool DmAutoReplyEnabled { get; set; }
 
+    /// <summary>
+    /// 0-1 — the drafter's own confidence must clear this before a whitelisted, non-escalating
+    /// reply is sent without the owner ever seeing it. Defaults high on purpose: start strict,
+    /// let the owner watch <see cref="Modules.Conversations.AutoSentMessageLog"/> for a while, then
+    /// lower it once they trust the pattern — not tuned for auto-send volume on day one.
+    /// </summary>
+    public double DmAutoReplyConfidenceThreshold { get; set; } = 0.95;
+
     /// <summary>Set once the owner has completed tone calibration.</summary>
     public DateTimeOffset? StyleCalibratedAtUtc { get; set; }
 

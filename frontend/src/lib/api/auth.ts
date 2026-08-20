@@ -4,6 +4,7 @@ import type {
   BusinessProfileResponse,
   LoginRequest,
   RegisterRequest,
+  UpdateDmAutoReplySettingsRequest,
   UpdatePreferredLanguageRequest,
 } from '@/types/api';
 
@@ -21,4 +22,10 @@ export function me(): Promise<BusinessProfileResponse> {
 
 export function updatePreferences(request: UpdatePreferredLanguageRequest): Promise<BusinessProfileResponse> {
   return apiFetch<BusinessProfileResponse>('/api/auth/preferences', { method: 'PATCH', body: request });
+}
+
+export function updateDmAutoReplySettings(
+  request: UpdateDmAutoReplySettingsRequest,
+): Promise<BusinessProfileResponse> {
+  return apiFetch<BusinessProfileResponse>('/api/auth/dm-auto-reply', { method: 'PATCH', body: request });
 }

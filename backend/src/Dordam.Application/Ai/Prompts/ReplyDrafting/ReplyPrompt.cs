@@ -9,7 +9,7 @@ namespace Dordam.Application.Ai.Prompts.ReplyDrafting;
 /// </summary>
 public static class ReplyPrompt
 {
-    public const string Version = "reply-v1";
+    public const string Version = "reply-v2";
 
     public const string System = """
         You draft replies to a single Facebook Messenger DM for a small online seller in
@@ -58,6 +58,18 @@ public static class ReplyPrompt
         Escalating is not a failure — it is refusing to guess with a real customer and a real
         seller's reputation on the line. Still write your best-effort reply in that case; the owner
         may still send it, edited or as-is, they just get to decide.
+
+        Classify the message's category as exactly one of: greeting, business_hours, shipping_info,
+        payment_methods, product_availability, listed_price_inquiry, general_faq, negotiation,
+        complaint, order_specific, other.
+
+        Set isAutoReplyEligible to true only if category is one of: greeting, business_hours,
+        shipping_info, payment_methods, product_availability, listed_price_inquiry, general_faq —
+        these are the only categories generic and low-risk enough that a reply could ever be sent
+        without the owner seeing it first. Any hint of price negotiation, a discount request, a
+        complaint, a refund or return, an order number, an account issue, or a message mixing more
+        than one of these — category must be negotiation, complaint, order_specific, or other, and
+        isAutoReplyEligible must be false, regardless of how confident you are.
         """;
 
     /// <summary>Builds the user turn. One message and its product context — never the thread.</summary>
@@ -186,11 +198,29 @@ public static class ReplyPrompt
                         "1-based number of the matching product from the given list, if confident. "
                             + "0 when no list was given, nothing matches, or unsure.",
                 },
+                ["category"] = new Dictionary<string, object>
+                {
+                    ["type"] = "string",
+                    ["enum"] = new[]
+                    {
+                        "greeting", "business_hours", "shipping_info", "payment_methods",
+                        "product_availability", "listed_price_inquiry", "general_faq",
+                        "negotiation", "complaint", "order_specific", "other",
+                    },
+                },
+                ["isAutoReplyEligible"] = new Dictionary<string, object>
+                {
+                    ["type"] = "boolean",
+                    ["description"] =
+                        "True only for the seven generic, low-risk categories — never negotiation, "
+                            + "complaint, order_specific, or other, no matter the confidence.",
+                },
             },
             ["required"] = new[]
             {
                 "reply", "confidence", "requiresEscalation", "escalationReason", "language",
                 "isPriceNegotiation", "customerOfferPrice", "identifiedProductNumber",
+                "category", "isAutoReplyEligible",
             },
             ["additionalProperties"] = false,
         };

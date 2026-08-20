@@ -39,4 +39,8 @@ public interface IInboxService
         CancellationToken ct = default);
 
     Task<Result<ConversationResponse>> CloseAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>The auto-send audit trail — every DM sent without the owner reviewing it first.</summary>
+    Task<Result<PagedResult<AutoSentMessageLogResponse>>> ListAutoSentLogAsync(
+        int page, int pageSize, CancellationToken ct = default);
 }

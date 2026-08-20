@@ -30,6 +30,8 @@ public interface IDordamDbContext
 
     DbSet<Message> Messages { get; }
 
+    DbSet<AutoSentMessageLog> AutoSentMessageLogs { get; }
+
     DbSet<Negotiation> Negotiations { get; }
 
     DbSet<InquiryContact> InquiryContacts { get; }

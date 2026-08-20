@@ -36,6 +36,8 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
 
     public DbSet<Message> Messages => Set<Message>();
 
+    public DbSet<AutoSentMessageLog> AutoSentMessageLogs => Set<AutoSentMessageLog>();
+
     public DbSet<Negotiation> Negotiations => Set<Negotiation>();
 
     public DbSet<InquiryContact> InquiryContacts => Set<InquiryContact>();
@@ -60,6 +62,7 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
         modelBuilder.Entity<Comment>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<Conversation>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<Message>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
+        modelBuilder.Entity<AutoSentMessageLog>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<Negotiation>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<InquiryContact>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<RestockNotification>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);

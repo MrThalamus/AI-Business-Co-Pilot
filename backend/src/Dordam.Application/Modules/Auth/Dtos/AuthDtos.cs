@@ -72,6 +72,9 @@ public class BusinessProfileResponse
 
     public bool DmAutoReplyEnabled { get; set; }
 
+    /// <summary>0-1 — the confidence a DM draft must clear to auto-send when the switch above is on.</summary>
+    public double DmAutoReplyConfidenceThreshold { get; set; }
+
     /// <summary>True once a Facebook Page is connected and its token still works.</summary>
     public bool FacebookConnected { get; set; }
 
@@ -92,4 +95,18 @@ public class UpdatePreferredLanguageRequest
     [Required]
     [RegularExpression("^(bangla|banglish|english)$")]
     public string PreferredLanguage { get; set; } = null!;
+}
+
+/// <summary>
+/// Turns DM auto-send on/off and sets the confidence bar it has to clear. Both fields together,
+/// not two separate endpoints — a bar with no switch or a switch with a stale bar are both states
+/// nobody should be able to save.
+/// </summary>
+public class UpdateDmAutoReplySettingsRequest
+{
+    [Required]
+    public bool Enabled { get; set; }
+
+    [Range(0.0, 1.0, ErrorMessage = "Confidence threshold must be between 0 and 1.")]
+    public double ConfidenceThreshold { get; set; } = 0.95;
 }

@@ -7,23 +7,29 @@ using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Inbox.Dtos;
 using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Dordam.Application.Modules.Inbox.Services;
 
 /// <summary>
-/// The unified inbox. Always suggest-only in this build: the AI drafts and caches a reply on the
-/// conversation (see Conversation's cached-draft fields), and nothing calls
-/// <see cref="IMessengerClient"/> except <see cref="SendReplyAsync"/>, which only ever runs from
-/// an explicit owner request. <c>Business.DmAutoReplyEnabled</c> is deliberately not read
-/// anywhere in this class — it is stored for a future real auto-send path, not wired to one yet.
+/// The unified inbox. Suggest-only by default: the AI drafts and caches a reply on the
+/// conversation (see Conversation's cached-draft fields), and <see cref="SendReplyAsync"/> —
+/// an explicit owner request — is the only path that reaches a real customer for most threads.
 ///
-/// One exception to "suggest-only, one AI call": a message flagged as a price negotiation is
-/// handed to <see cref="INegotiationService"/>, which decides the actual price in code — see its
-/// class doc. Everything it returns still only ever reaches the cached draft, never a customer,
-/// until the owner sends it — the suggest-only guarantee is unchanged, just who computed the draft.
+/// The one exception is auto-send: when <c>Business.DmAutoReplyEnabled</c> is on, a draft lands
+/// in one of a fixed whitelist of generic, low-risk categories, is not escalating, and clears the
+/// owner's configured confidence threshold, <see cref="GenerateDraftAsync"/> sends it itself via
+/// <see cref="TryAutoSendAsync"/> — see <see cref="AutoReplyDecisionEngine"/> for every gate that
+/// has to hold at once. Every auto-sent message is still logged to
+/// <c>AutoSentMessageLogs</c>, and disabled is the default for every business.
+///
+/// A message flagged as a price negotiation never reaches auto-send at all — it is handed to
+/// <see cref="INegotiationService"/> instead, which decides the actual price in code (see its
+/// class doc) and always leaves the result as a cached, owner-sent draft.
 /// </summary>
 public class InboxService(
     IDordamDbContext db,
@@ -31,7 +37,8 @@ public class InboxService(
     IReplyDrafter replyDrafter,
     IMessengerClient messenger,
     ITokenProtector tokenProtector,
-    INegotiationService negotiations) : IInboxService
+    INegotiationService negotiations,
+    ILogger<InboxService> logger) : IInboxService
 {
     private const int MaxPageSize = 100;
 
@@ -336,6 +343,8 @@ public class InboxService(
         conversation.DraftConfidence = draft.Confidence;
         conversation.DraftGeneratedAtUtc = DateTimeOffset.UtcNow;
         conversation.DraftPromptVersion = Ai.Prompts.ReplyDrafting.ReplyPrompt.Version;
+        conversation.DraftCategory = draft.Category;
+        conversation.DraftIsAutoReplyEligible = draft.IsAutoReplyEligible;
 
         var escalate = draft.RequiresEscalation || draft.Confidence < EscalationConfidenceThreshold;
 
@@ -352,6 +361,29 @@ public class InboxService(
             conversation.RequiresOwnerAttention = false;
             conversation.EscalationReason = null;
             conversation.Status = ConversationStatus.AwaitingOwner;
+
+            // Only ever attempted for a non-escalating draft — an escalated conversation stays
+            // escalated no matter what threshold the owner has configured. See
+            // AutoReplyDecisionEngine for every other gate this still has to clear.
+            var decision = AutoReplyDecisionEngine.Decide(
+                business.DmAutoReplyEnabled,
+                business.DmAutoReplyConfidenceThreshold,
+                draft.Category,
+                draft.IsAutoReplyEligible,
+                draft.RequiresEscalation,
+                draft.Confidence);
+
+            logger.LogInformation(
+                "Auto-reply decision {Decision} for conversation {ConversationId}: "
+                    + "category={Category}, modelEligible={ModelEligible}, confidence={Confidence}, "
+                    + "threshold={Threshold}, dmAutoReplyEnabled={Enabled}.",
+                decision, conversation.Id, draft.Category, draft.IsAutoReplyEligible, draft.Confidence,
+                business.DmAutoReplyConfidenceThreshold, business.DmAutoReplyEnabled);
+
+            if (decision == AutoReplyDecision.AutoSend)
+            {
+                await TryAutoSendAsync(businessId, business, conversation, draft, latestInbound, ct);
+            }
         }
 
         try
@@ -494,6 +526,155 @@ public class InboxService(
         return Result<ConversationResponse>.Success(ToResponse(conversation));
     }
 
+    /// <summary>
+    /// Best-effort: any precondition failure or Graph rejection falls back to the suggest-only
+    /// state the caller already set (AwaitingOwner, draft cached) rather than losing the draft —
+    /// same fallback shape as CommentService's auto-reply attempt. Nothing here is a delivery
+    /// failure the caller needs to surface; the owner can always send the cached draft by hand.
+    /// </summary>
+    private async Task TryAutoSendAsync(
+        Guid businessId,
+        Business business,
+        Conversation conversation,
+        ReplyDraftResult draft,
+        Message latestInbound,
+        CancellationToken ct)
+    {
+        if (business.FacebookPageId is null
+            || business.EncryptedPageAccessToken is null
+            || !business.PageTokenIsValid)
+        {
+            return;
+        }
+
+        var pageToken = tokenProtector.Unprotect(business.EncryptedPageAccessToken);
+
+        if (pageToken is null)
+        {
+            business.PageTokenIsValid = false;
+
+            return;
+        }
+
+        // The webhook handler does not ack Meta until this whole method returns, and a slow
+        // Gemini/Graph round trip can easily outlast Meta's delivery timeout — which makes Meta
+        // retry the same event. The unique index on Messages.ExternalMessageId stops a retry from
+        // creating a second *inbound* row, but says nothing about a second auto-send for the one
+        // inbound row that already exists — this check is what stops that: if this inbound message
+        // already has an outbound reply after it, someone (a retry, a concurrent regenerate) beat
+        // this call to it, so skip sending again rather than repeating the same reply to a real
+        // customer. Checked as close to the actual send as possible to keep the race window tight.
+        //
+        // Compared by Id (UUID v7, sorts in creation order), not SentAtUtc — same reasoning as the
+        // Message queries in GetAsync/GenerateDraftAsync: a DateTimeOffset comparison here cannot
+        // be translated against the SQLite provider the unit tests run against, and the comparison
+        // itself happens in memory rather than in the query for that reason.
+        var mostRecentOutboundId = await db.Messages.AsNoTracking()
+            .Where(m => m.ConversationId == conversation.Id && m.Direction == MessageDirection.Outbound)
+            .OrderByDescending(m => m.Id)
+            .Select(m => (Guid?)m.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (mostRecentOutboundId is { } outboundId && outboundId.CompareTo(latestInbound.Id) > 0)
+        {
+            return;
+        }
+
+        var result = await messenger.SendTextMessageAsync(
+            new SendMessageRequest(
+                PageId: business.FacebookPageId,
+                PageAccessToken: pageToken,
+                RecipientId: conversation.CustomerExternalId,
+                Text: draft.Reply),
+            ct);
+
+        if (!result.Success)
+        {
+            if (result.TokenRejected)
+            {
+                business.PageTokenIsValid = false;
+            }
+
+            return;
+        }
+
+        db.Messages.Add(new Message
+        {
+            BusinessId = businessId,
+            ConversationId = conversation.Id,
+            ExternalMessageId = result.ExternalMessageId,
+            Direction = MessageDirection.Outbound,
+            Author = MessageAuthor.Ai,
+            Text = draft.Reply,
+            IsAiGenerated = true,
+
+            // Not owner-approved — nobody looked at this before it went out. The owner approved
+            // the mechanism (turning auto-reply on, choosing the threshold), not this message.
+            OwnerApproved = false,
+            SentAtUtc = DateTimeOffset.UtcNow,
+        });
+
+        db.AutoSentMessageLogs.Add(new AutoSentMessageLog
+        {
+            BusinessId = businessId,
+            ConversationId = conversation.Id,
+            CustomerExternalId = conversation.CustomerExternalId,
+            InboundText = latestInbound.Text,
+            Language = draft.Language,
+            Category = draft.Category ?? "other",
+            Confidence = draft.Confidence,
+            SentReply = draft.Reply,
+            SentAtUtc = DateTimeOffset.UtcNow,
+        });
+
+        conversation.Status = ConversationStatus.Open;
+        conversation.RequiresOwnerAttention = false;
+        conversation.LastMessageAtUtc = DateTimeOffset.UtcNow;
+    }
+
+    public async Task<Result<PagedResult<AutoSentMessageLogResponse>>> ListAutoSentLogAsync(
+        int page, int pageSize, CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is null)
+        {
+            return Result<PagedResult<AutoSentMessageLogResponse>>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize is < 1 or > MaxPageSize ? 20 : pageSize;
+
+        var query = db.AutoSentMessageLogs.AsNoTracking().Include(l => l.Conversation);
+
+        var totalCount = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderByDescending(l => l.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return Result<PagedResult<AutoSentMessageLogResponse>>.Success(
+            new PagedResult<AutoSentMessageLogResponse>
+            {
+                Items = [.. items.Select(l => new AutoSentMessageLogResponse
+                {
+                    Id = l.Id,
+                    ConversationId = l.ConversationId,
+                    CustomerName = l.Conversation.CustomerName,
+                    InboundText = l.InboundText,
+                    Language = l.Language,
+                    Category = l.Category,
+                    Confidence = l.Confidence,
+                    SentReply = l.SentReply,
+                    SentAtUtc = l.SentAtUtc,
+                })],
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = totalCount,
+            });
+    }
+
     private static ConversationResponse ToResponse(Conversation conversation) => new()
     {
         Id = conversation.Id,
@@ -507,6 +688,8 @@ public class InboxService(
         SuggestedReply = conversation.SuggestedReply,
         DraftConfidence = conversation.DraftConfidence,
         DraftGeneratedAtUtc = conversation.DraftGeneratedAtUtc,
+        DraftCategory = conversation.DraftCategory,
+        DraftIsAutoReplyEligible = conversation.DraftIsAutoReplyEligible,
         LastMessageAtUtc = conversation.LastMessageAtUtc,
         CreatedAtUtc = conversation.CreatedAtUtc,
     };

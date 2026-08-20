@@ -117,6 +117,8 @@ export interface BusinessProfileResponse {
   negotiationEnabled: boolean;
   commentAutoReplyEnabled: boolean;
   dmAutoReplyEnabled: boolean;
+  /** 0-1 — the confidence a DM draft must clear to auto-send when the switch above is on. */
+  dmAutoReplyConfidenceThreshold: number;
   facebookConnected: boolean;
   facebookPageName: string | null;
   styleCalibrated: boolean;
@@ -126,6 +128,12 @@ export interface BusinessProfileResponse {
 
 export interface UpdatePreferredLanguageRequest {
   preferredLanguage: AiLanguage;
+}
+
+/** Turns DM auto-send on/off and sets the confidence bar it has to clear, 0-1. */
+export interface UpdateDmAutoReplySettingsRequest {
+  enabled: boolean;
+  confidenceThreshold: number;
 }
 
 export interface AuthResponse {

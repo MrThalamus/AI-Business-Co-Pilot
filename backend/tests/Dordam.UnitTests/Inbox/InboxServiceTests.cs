@@ -90,7 +90,8 @@ public class InboxServiceTests : IDisposable
         var db = new DordamDbContext(_options, new FixedTenant(tenantId));
 
         return new InboxService(
-            db, new FixedTenant(tenantId), _drafter, _messenger, new FakeTokenProtector(), _negotiations);
+            db, new FixedTenant(tenantId), _drafter, _messenger, new FakeTokenProtector(), _negotiations,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<InboxService>.Instance);
     }
 
     private async Task<Guid> SeedConversationWithInboundMessageAsync(
@@ -428,6 +429,313 @@ public class InboxServiceTests : IDisposable
         Assert.Null(result.Value!.ProductId);
     }
 
+    // --- auto-send -------------------------------------------------------------------------
+
+    private async Task SetDmAutoReplyAsync(Guid businessId, bool enabled, double threshold = 0.95)
+    {
+        var business = await _db.Businesses.FirstAsync(b => b.Id == businessId);
+        business.DmAutoReplyEnabled = enabled;
+        business.DmAutoReplyConfidenceThreshold = threshold;
+        await _db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_whitelisted_category_above_threshold_auto_sends_when_enabled()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.95);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Are you open today?");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes, we're open 10am-8pm!",
+            Confidence = 0.97,
+            Category = "business_hours",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.auto1", null, false);
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ConversationStatus.Open, result.Value!.Status);
+        Assert.False(result.Value.RequiresOwnerAttention);
+
+        var sent = await _db.Messages.FirstAsync(
+            m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
+        Assert.Equal(MessageAuthor.Ai, sent.Author);
+        Assert.True(sent.IsAiGenerated);
+        Assert.False(sent.OwnerApproved);
+        Assert.Equal("mid.auto1", sent.ExternalMessageId);
+
+        var log = await _db.AutoSentMessageLogs.FirstAsync(l => l.ConversationId == id);
+        Assert.Equal("business_hours", log.Category);
+        Assert.Equal(0.97, log.Confidence);
+        Assert.Equal("Yes, we're open 10am-8pm!", log.SentReply);
+    }
+
+    [Fact]
+    public async Task Auto_send_stays_off_by_default_even_for_an_eligible_category()
+    {
+        // DmAutoReplyEnabled defaults to false — the kill switch nobody has to remember to flip.
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Are you open today?");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes, we're open 10am-8pm!",
+            Confidence = 0.99,
+            Category = "business_hours",
+            IsAutoReplyEligible = true,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value!.Status);
+        Assert.Equal(0, _messenger.CallCount);
+    }
+
+    [Fact]
+    public async Task A_negotiation_flavored_message_never_auto_sends_even_at_full_confidence()
+    {
+        // Defensive against a non-compliant model response, same reasoning as CommentService's
+        // RoutineIntents check — the code-side whitelist is checked independently of the model's
+        // own isAutoReplyEligible flag.
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Can you do a discount?");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Let me think about it.",
+            Confidence = 1.0,
+            Category = "negotiation",
+            IsAutoReplyEligible = true, // non-compliant, must still be refused
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value!.Status);
+        Assert.Equal(0, _messenger.CallCount);
+    }
+
+    [Fact]
+    public async Task A_complaint_never_auto_sends_even_when_the_model_marks_it_eligible()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "This is broken, I want a refund");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "I'll get the owner to look into this.",
+            Confidence = 1.0,
+            Category = "complaint",
+            IsAutoReplyEligible = true,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value!.Status);
+        Assert.Equal(0, _messenger.CallCount);
+    }
+
+    [Fact]
+    public async Task Confidence_exactly_at_the_threshold_auto_sends()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.9);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Hi there!");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Hello! Welcome to our shop.",
+            Confidence = 0.9,
+            Category = "greeting",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.auto2", null, false);
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(ConversationStatus.Open, result.Value!.Status);
+        Assert.Equal(1, _messenger.CallCount);
+    }
+
+    [Fact]
+    public async Task Confidence_just_under_the_threshold_stays_suggest_only()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.9);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Hi there!");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Hello! Welcome to our shop.",
+            Confidence = 0.89,
+            Category = "greeting",
+            IsAutoReplyEligible = true,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value!.Status);
+        Assert.Equal(0, _messenger.CallCount);
+    }
+
+    [Fact]
+    public async Task A_failed_auto_send_falls_back_to_the_cached_suggest_only_draft()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Hi there!");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Hello!",
+            Confidence = 0.99,
+            Category = "greeting",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(false, null, "Rate limited", false);
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ConversationStatus.AwaitingOwner, result.Value!.Status);
+        Assert.Equal("Hello!", result.Value.SuggestedReply);
+        Assert.False(await _db.AutoSentMessageLogs.AnyAsync(l => l.ConversationId == id));
+    }
+
+    [Fact]
+    public async Task A_second_generate_call_for_the_same_inbound_message_does_not_send_twice()
+    {
+        // Simulates a Meta webhook retry: the same inbound message triggers GenerateDraftAsync
+        // again (a real customer message got auto-replied 3 times in production before this fix,
+        // because Meta retried the slow webhook delivery and nothing stopped a second send for a
+        // message that had already been answered).
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Hello");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Hello! How can I help you today?",
+            Confidence = 1.0,
+            Category = "greeting",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.retry1", null, false);
+
+        var first = await CreateService(BusinessA).GenerateDraftAsync(id);
+        _messenger.NextResult = new SendMessageResult(true, "mid.retry2", null, false);
+        var second = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+        Assert.Equal(1, _messenger.CallCount);
+
+        var outboundCount = await _db.Messages.CountAsync(
+            m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
+        Assert.Equal(1, outboundCount);
+
+        var logCount = await _db.AutoSentMessageLogs.CountAsync(l => l.ConversationId == id);
+        Assert.Equal(1, logCount);
+    }
+
+    [Fact]
+    public async Task A_genuinely_new_inbound_message_after_an_auto_sent_reply_can_auto_send_again()
+    {
+        // The guard is per-inbound-message, not "once per conversation ever" — a real follow-up
+        // question must still get its own auto-reply.
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Hello");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Hello! How can I help you today?",
+            Confidence = 1.0,
+            Category = "greeting",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.first", null, false);
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        _db.Messages.Add(new Message
+        {
+            BusinessId = BusinessA,
+            ConversationId = id,
+            Direction = MessageDirection.Inbound,
+            Author = MessageAuthor.Customer,
+            Text = "Are you open now?",
+            SentAtUtc = DateTimeOffset.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes, we're open now!",
+            Confidence = 1.0,
+            Category = "business_hours",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.second", null, false);
+
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(2, _messenger.CallCount);
+        var outboundCount = await _db.Messages.CountAsync(
+            m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
+        Assert.Equal(2, outboundCount);
+    }
+
+    [Fact]
+    public async Task An_explicit_escalation_is_never_auto_sent_regardless_of_settings()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.1);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "I want a refund");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "I'll have the owner look into this.",
+            Confidence = 0.99,
+            RequiresEscalation = true,
+            Category = "greeting", // implausible combination, still must not slip through
+            IsAutoReplyEligible = true,
+        };
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.Equal(ConversationStatus.Escalated, result.Value!.Status);
+        Assert.Equal(0, _messenger.CallCount);
+    }
+
+    // --- auto-send audit trail --------------------------------------------------------------
+
+    [Fact]
+    public async Task Listing_the_auto_sent_log_returns_what_was_actually_sent()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Are you open today?");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes, we're open 10am-8pm!",
+            Confidence = 0.97,
+            Category = "business_hours",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.auto3", null, false);
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        var result = await CreateService(BusinessA).ListAutoSentLogAsync(1, 20);
+
+        Assert.True(result.IsSuccess);
+        var entry = Assert.Single(result.Value!.Items);
+        Assert.Equal("business_hours", entry.Category);
+        Assert.Equal("Yes, we're open 10am-8pm!", entry.SentReply);
+        Assert.Equal("Are you open today?", entry.InboundText);
+    }
+
+    [Fact]
+    public async Task A_business_cannot_see_another_businesss_auto_sent_log()
+    {
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.5);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Are you open today?");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes!", Confidence = 0.97, Category = "business_hours", IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.auto4", null, false);
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        var result = await CreateService(BusinessB).ListAutoSentLogAsync(1, 20);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Value!.Items);
+    }
+
     // --- sending -------------------------------------------------------------------------
 
     [Fact]
@@ -617,9 +925,15 @@ public class InboxServiceTests : IDisposable
     {
         public SendMessageResult NextResult { get; set; } = new(true, "mid.default", null, false);
 
+        public int CallCount { get; private set; }
+
         public Task<SendMessageResult> SendTextMessageAsync(
-            SendMessageRequest request, CancellationToken ct = default) =>
-            Task.FromResult(NextResult);
+            SendMessageRequest request, CancellationToken ct = default)
+        {
+            CallCount++;
+
+            return Task.FromResult(NextResult);
+        }
     }
 
     /// <summary>

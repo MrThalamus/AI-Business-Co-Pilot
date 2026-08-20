@@ -63,4 +63,20 @@ public class AuthController(IAuthService authService) : ApiControllerBase
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
+
+    /// <summary>
+    /// Turns DM auto-send on/off and sets its confidence threshold. Off and 0.95 for every
+    /// business until the owner explicitly opts in — see InboxService's class doc.
+    /// </summary>
+    [HttpPatch("dm-auto-reply")]
+    [Authorize]
+    [ProducesResponseType<BusinessProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> UpdateDmAutoReplySettings(
+        UpdateDmAutoReplySettingsRequest request, CancellationToken ct)
+    {
+        var result = await authService.UpdateDmAutoReplySettingsAsync(request, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
 }

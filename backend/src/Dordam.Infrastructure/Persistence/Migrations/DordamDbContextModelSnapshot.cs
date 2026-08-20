@@ -99,6 +99,11 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<double>("DmAutoReplyConfidenceThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double precision")
+                        .HasDefaultValue(0.94999999999999996);
+
                     b.Property<bool>("DmAutoReplyEnabled")
                         .HasColumnType("boolean");
 
@@ -294,6 +299,64 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                     b.ToTable("products", (string)null);
                 });
 
+            modelBuilder.Entity("Dordam.Domain.Modules.Conversations.AutoSentMessageLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("InboundText")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SentReply")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId");
+
+                    b.HasIndex("BusinessId", "SentAtUtc");
+
+                    b.ToTable("auto_sent_message_logs", (string)null);
+                });
+
             modelBuilder.Entity("Dordam.Domain.Modules.Conversations.Comment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -395,11 +458,17 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("DraftCategory")
+                        .HasColumnType("text");
+
                     b.Property<double?>("DraftConfidence")
                         .HasColumnType("double precision");
 
                     b.Property<DateTimeOffset?>("DraftGeneratedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool?>("DraftIsAutoReplyEligible")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("DraftPromptVersion")
                         .HasMaxLength(32)
@@ -842,6 +911,17 @@ namespace Dordam.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Business");
+                });
+
+            modelBuilder.Entity("Dordam.Domain.Modules.Conversations.AutoSentMessageLog", b =>
+                {
+                    b.HasOne("Dordam.Domain.Modules.Conversations.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
                 });
 
             modelBuilder.Entity("Dordam.Domain.Modules.Conversations.Comment", b =>

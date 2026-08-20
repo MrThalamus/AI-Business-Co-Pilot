@@ -56,6 +56,17 @@ public class Conversation : BaseEntity, ITenantOwned
     /// <summary>Which prompt version wrote it, for tuning later — mirrors CaptionPrompt.Version.</summary>
     public string? DraftPromptVersion { get; set; }
 
+    /// <summary>
+    /// The drafter's own classification for the last draft — greeting, complaint, negotiation,
+    /// etc. Kept even when nothing auto-sent, so the owner (or a diagnosing developer) can see why
+    /// a given message didn't qualify without re-deriving it from logs.
+    /// </summary>
+    public string? DraftCategory { get; set; }
+
+    /// <summary>Whether the drafter itself thought this was auto-reply eligible — one of several
+    /// gates AutoReplyDecisionEngine applies, not the final word on its own.</summary>
+    public bool? DraftIsAutoReplyEligible { get; set; }
+
     // --- navigation ---
 
     public ICollection<Message> Messages { get; set; } = [];

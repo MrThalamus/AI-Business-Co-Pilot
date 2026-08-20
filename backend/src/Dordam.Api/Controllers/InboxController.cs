@@ -71,4 +71,15 @@ public class InboxController(IInboxService inbox) : ApiControllerBase
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
+
+    /// <summary>The DM auto-send audit trail — every reply sent without the owner reviewing it first.</summary>
+    [HttpGet("auto-sent-log")]
+    [ProducesResponseType<Application.Common.Models.PagedResult<AutoSentMessageLogResponse>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAutoSentLog(
+        CancellationToken ct, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        var result = await inbox.ListAutoSentLogAsync(page, pageSize, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
 }

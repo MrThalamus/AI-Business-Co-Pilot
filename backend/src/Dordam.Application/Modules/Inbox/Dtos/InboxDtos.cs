@@ -28,6 +28,11 @@ public class ConversationResponse
 
     public DateTimeOffset? DraftGeneratedAtUtc { get; set; }
 
+    /// <summary>The drafter's own classification for the last draft — see Conversation.DraftCategory.</summary>
+    public string? DraftCategory { get; set; }
+
+    public bool? DraftIsAutoReplyEligible { get; set; }
+
     public DateTimeOffset? LastMessageAtUtc { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }
@@ -73,4 +78,30 @@ public class GenerateDraftRequest
     /// <summary>bangla, banglish, or english. Null uses the business's default language.</summary>
     [RegularExpression("^(bangla|banglish|english)$")]
     public string? Language { get; set; }
+}
+
+/// <summary>
+/// One row of the auto-send audit trail — what DM auto-reply sent to a real customer without the
+/// owner reviewing it first. Read-only: nothing about this list is actionable, it exists so the
+/// owner can watch the pattern before trusting it further.
+/// </summary>
+public class AutoSentMessageLogResponse
+{
+    public Guid Id { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public string? CustomerName { get; set; }
+
+    public string InboundText { get; set; } = null!;
+
+    public string Language { get; set; } = null!;
+
+    public string Category { get; set; } = null!;
+
+    public double Confidence { get; set; }
+
+    public string SentReply { get; set; } = null!;
+
+    public DateTimeOffset SentAtUtc { get; set; }
 }

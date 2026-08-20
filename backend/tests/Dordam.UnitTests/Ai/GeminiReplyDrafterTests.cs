@@ -58,6 +58,24 @@ public class GeminiReplyDrafterTests
     }
 
     [Fact]
+    public async Task Category_and_auto_reply_eligibility_round_trip()
+    {
+        var handler = new FakeHandler(Success(
+            reply: "We're open 10am-8pm every day.",
+            confidence: 0.97,
+            requiresEscalation: false,
+            escalationReason: "",
+            language: "banglish",
+            category: "business_hours",
+            isAutoReplyEligible: true));
+
+        var result = await CreateDrafter(handler).DraftAsync(Request);
+
+        Assert.Equal("business_hours", result.Category);
+        Assert.True(result.IsAutoReplyEligible);
+    }
+
+    [Fact]
     public async Task An_empty_escalation_reason_is_normalized_to_null()
     {
         var handler = new FakeHandler(Success("reply", 0.9, false, "", "banglish"));
@@ -145,9 +163,19 @@ public class GeminiReplyDrafterTests
     }
 
     private static string Success(
-        string reply, double confidence, bool requiresEscalation, string escalationReason, string language)
+        string reply,
+        double confidence,
+        bool requiresEscalation,
+        string escalationReason,
+        string language,
+        string? category = null,
+        bool isAutoReplyEligible = false)
     {
-        var payload = new { reply, confidence, requiresEscalation, escalationReason, language };
+        var payload = new
+        {
+            reply, confidence, requiresEscalation, escalationReason, language,
+            category, isAutoReplyEligible,
+        };
         var text = JsonSerializer.Serialize(payload);
 
         return JsonSerializer.Serialize(new
