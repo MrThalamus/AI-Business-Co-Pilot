@@ -1,7 +1,9 @@
 using Dordam.Application.Common.Interfaces.Security;
+using Dordam.Infrastructure.Configuration;
 using Dordam.Infrastructure.Security.TokenProtection;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Dordam.UnitTests.Integrations;
 
@@ -104,8 +106,15 @@ public class OAuthStateProtectorTests
         // to unprotect instead of being quietly accepted.
         var provider = DataProtectionProvider.Create(nameof(OAuthStateProtectorTests));
 
-        var pageTokenProtector = new DataProtectionTokenProtector(
-            provider, NullLogger<DataProtectionTokenProtector>.Instance);
+        // Page tokens are keyed from configuration rather than the Data Protection key ring, so
+        // the two schemes no longer even share a format — but the property under test is the same
+        // one, and it is worth keeping asserted rather than assumed.
+        var pageTokenProtector = new ConfiguredKeyTokenProtector(
+            Options.Create(new SecurityOptions
+            {
+                TokenEncryptionKey = Convert.ToBase64String(new byte[32]),
+            }),
+            NullLogger<ConfiguredKeyTokenProtector>.Instance);
 
         var stateProtector = new DataProtectionOAuthStateProtector(
             provider, NullLogger<DataProtectionOAuthStateProtector>.Instance);

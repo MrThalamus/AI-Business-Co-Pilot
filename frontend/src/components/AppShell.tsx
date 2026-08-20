@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { Logo } from '@/components/Logo';
 import * as integrationsApi from '@/lib/api/integrations';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
@@ -87,7 +88,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {isMenuOpen && <div className="sidebar-backdrop" onClick={() => setIsMenuOpen(false)} />}
       <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark">C</div>
+          <Logo className="brand-mark" />
           <div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div>
           <button
             type="button"

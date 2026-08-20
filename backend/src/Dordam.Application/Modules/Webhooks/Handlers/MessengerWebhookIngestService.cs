@@ -100,6 +100,14 @@ public class MessengerWebhookIngestService(
             };
 
             db.Conversations.Add(conversation);
+        }
+
+        // Guarded on the name being missing rather than on the thread being new, so this also
+        // heals threads that predate the lookup or whose earlier attempt came back empty — the
+        // common case being a Page that had not granted pages_messaging yet. Costs one Graph call
+        // per thread once a name is found, and nothing at all thereafter.
+        if (string.IsNullOrWhiteSpace(conversation.CustomerName))
+        {
             conversation.CustomerName = await LookUpCustomerNameAsync(businessId, senderId, ct);
         }
 

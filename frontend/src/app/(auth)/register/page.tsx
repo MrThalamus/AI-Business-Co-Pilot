@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Logo } from '@/components/Logo';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 
@@ -41,7 +42,7 @@ export default function Register() {
   return (
     <div className="card" style={{ width: '100%', maxWidth: 440, padding: 28 }}>
       <div className="brand" style={{ padding: 0, marginBottom: 25 }}>
-        <div className="brand-mark">C</div>
+        <Logo className="brand-mark" />
         <div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div>
       </div>
       <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>Create your account</h1>

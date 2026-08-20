@@ -45,6 +45,13 @@ public static class DependencyInjection
         services.Configure<RemoveBgOptions>(configuration.GetSection(RemoveBgOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.Configure<MetaOptions>(configuration.GetSection(MetaOptions.SectionName));
+        services.Configure<SecurityOptions>(configuration.GetSection(SecurityOptions.SectionName));
+
+        // Fails here, at startup, rather than on the first Graph call. A bad or missing token key
+        // makes every stored Page token unreadable, and that failure is graceful by design — which
+        // is exactly why it has to be shouted about at boot instead of discovered later.
+        ConfiguredKeyTokenProtector.DeriveKey(
+            configuration[$"{SecurityOptions.SectionName}:{nameof(SecurityOptions.TokenEncryptionKey)}"]);
         services.Configure<KeepAliveOptions>(configuration.GetSection(KeepAliveOptions.SectionName));
 
         services.AddSingleton<AuditingInterceptor>();
@@ -78,27 +85,32 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAdminSeedService, AdminSeedService>();
 
-        // Page access tokens are encrypted at rest with the app's Data Protection key ring.
-        //
-        // Both calls below matter more than they look:
+        // Data Protection still backs the short-lived OAuth state below. Both calls matter:
         //
         // SetApplicationName pins the key discriminator, which otherwise derives from the content
         // root path. Dordam.Api and Dordam.Jobs have different content roots, so without this the
-        // background worker cannot decrypt a token the API wrote. Changing it later invalidates
-        // every stored token, so it has to be right before the first one exists.
+        // background worker cannot read what the API wrote.
         //
         // PersistKeysToFileSystem stops the key ring being ephemeral. With no writable profile
-        // directory — any Linux container — the default repository is in-memory, so every restart
-        // silently makes every stored Page token undecryptable and every seller has to reconnect.
-        // The failure is graceful, which is exactly why it would go unnoticed.
+        // directory — any Linux container — the default repository is in-memory.
         services.AddDataProtection()
             .SetApplicationName("Dordam")
             .PersistKeysToFileSystem(ResolveKeyRingDirectory(configuration));
 
-        services.AddSingleton<ITokenProtector, DataProtectionTokenProtector>();
+        // Page tokens are deliberately NOT on the Data Protection key ring. Those keys are
+        // per-machine and per-filesystem, so a Page connected on the deployed instance produced a
+        // token this machine could not decrypt — and reconnecting locally would have broken the
+        // deployed one right back, forever, because both share one database. Keyed from
+        // configuration instead, the ciphertext is portable across every environment that carries
+        // the same Security:TokenEncryptionKey. See ConfiguredKeyTokenProtector's class doc.
+        services.AddSingleton<ITokenProtector, ConfiguredKeyTokenProtector>();
 
         // A separate purpose from the page-token protector, so a stored token can never be
         // replayed as an OAuth state or the other way round.
+        //
+        // Left on Data Protection on purpose: a state lives for ten minutes between the connect
+        // dialog and the callback, so a regenerated key ring costs at worst one retry of a flow
+        // the owner is actively watching — unlike a Page token, which has to survive for months.
         services.AddSingleton<IOAuthStateProtector, DataProtectionOAuthStateProtector>();
 
         services.AddSingleton<IFileStorage, LocalFileStorage>();

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Fraunces, IBM_Plex_Sans, Noto_Sans_Bengali } from 'next/font/google';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { Logo } from '@/components/Logo';
 import { NegotiationThread } from '@/components/landing/NegotiationThread';
 import { readStoredAuth } from '@/lib/auth/token';
 
@@ -67,8 +68,11 @@ export default function LandingPage() {
       className={`${display.variable} ${body.variable} ${bengali.variable} dordam-landing min-h-screen`}
     >
       <nav className="mx-auto flex max-w-5xl items-center justify-between px-5 py-6 sm:px-8">
-        <span className="font-display text-[19px] font-semibold tracking-tight text-ink">
-          Dordam
+        <span className="inline-flex items-center gap-2.5">
+          <Logo className="size-5 shrink-0 text-ink" />
+          <span className="font-display text-[20px] font-semibold tracking-tight text-ink">
+            Dordam
+          </span>
         </span>
         <div className="flex items-center gap-5">
           <Link
