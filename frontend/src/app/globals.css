@@ -209,11 +209,10 @@ button { cursor: pointer; }
   --color-pitch: #0c110f;
 
   --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
-  /* Noto Sans Bengali sits in the stack for ৳ (U+09F3) — the Latin faces do not
-     carry it, and without the fallback every price on the page breaks font
-     mid-number. */
+  /* Noto Sans Bengali is in the stack purely for ৳ (U+09F3) — the Latin faces do
+     not carry it, and without the fallback every price breaks font mid-number.
+     There is no Bengali *copy* on the page; this is one glyph. */
   --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
-  --font-bangla: var(--font-bengali), sans-serif;
 }
 
 .dordam-landing {
@@ -228,12 +227,11 @@ button { cursor: pointer; }
      invalid at computed-value time and silently dropping every heading back to
      the body default. Declared here the lookup happens on the element that
      actually carries the font variables, and descendants inherit the resolved
-     value — which is what makes the font-display / font-body / font-bangla
-     utilities work at all. The @theme copies stay: they are what tells Tailwind
+     value — which is what makes the font-display and font-body utilities work
+     at all. The @theme copies stay: they are what tells Tailwind
      to generate those utility classes in the first place. */
   --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
   --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
-  --font-bangla: var(--font-bengali), sans-serif;
 
   font-family: var(--font-body);
   background: var(--color-paper);
@@ -426,6 +424,40 @@ button { cursor: pointer; }
   animation: dordam-draw 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Buyer "typing" dots. Three staggered copies of one keyframe — the stagger comes
+   from animation-delay on each dot, not from three separate animations. */
+@keyframes dordam-typing {
+  0%, 65%, 100% { opacity: 0.28; transform: translateY(0); }
+  32% { opacity: 1; transform: translateY(-3px); }
+}
+
+.dordam-typing-dot {
+  animation: dordam-typing 1.25s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* The approval beat. The demo plays itself, so the send has to be visibly *pressed*
+   rather than silently turning green — otherwise the animation would be showing a
+   message going out on its own, which is the exact opposite of what the page claims.
+   A ring expanding out of the button reads as a tap that just landed. */
+@keyframes dordam-ripple {
+  from { opacity: 0.5; transform: scale(0.72); }
+  to { opacity: 0; transform: scale(1.75); }
+}
+
+.dordam-ripple {
+  animation: dordam-ripple 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes dordam-press {
+  0% { transform: scale(1); }
+  38% { transform: scale(0.955); }
+  100% { transform: scale(1); }
+}
+
+.dordam-press {
+  animation: dordam-press 0.42s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
 @keyframes dordam-rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
@@ -434,6 +466,70 @@ button { cursor: pointer; }
 .dordam-rise {
   animation: dordam-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: var(--rise-delay, 0ms);
+}
+
+/* --- Counting figures ----------------------------------------------------- */
+
+/* One cell per digit, emulating a tabular figure set.
+   Fraunces has no `tnum` feature — asking for font-variant-numeric: tabular-nums on it
+   is accepted by the browser and changes nothing, which is measurable: "111" sets 36.55px
+   against "888" at 48.14px with tnum requested. Its digits run from 0.469em ("1") to
+   0.675em ("0"), so a counter ticking through values shimmers sideways on almost every
+   frame. Boxing each digit at the width of the widest one and centring it in that box is
+   what a real tabular set does, and it holds regardless of what the font ships. */
+.dordam-digit {
+  display: inline-block;
+  width: 0.68em;
+  text-align: center;
+}
+
+/* --- The day-loop rail --------------------------------------------------- */
+
+/* The charged length of the rail. The gradient is painted over the full height and
+   then masked back to whatever has been reached, so the colour ramp stays anchored
+   to the whole day rather than being squeezed into the drawn portion. The last few
+   pixels fade rather than cutting, which is what makes it read as a charge running
+   down a wire instead of a bar filling up. */
+.dordam-rail-fill {
+  --reach: calc(var(--loop-progress, 0) * 100%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(var(--reach) - 7px),
+    transparent var(--reach)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(var(--reach) - 7px),
+    transparent var(--reach)
+  );
+}
+
+/* The leading edge. Sits exactly where the mask ends and carries the only glow on the
+   page, because it is the one thing here that is meant to read as live. */
+.dordam-rail-head {
+  top: calc(22px + var(--loop-progress, 0) * (100% - 44px));
+  box-shadow:
+    0 0 0 3px rgba(12, 92, 61, 0.14),
+    0 0 12px 2px rgba(18, 128, 90, 0.55);
+  animation: dordam-head 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes dordam-head {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* Without JavaScript the scroll listener never runs and the rail would sit at zero
+   with every moment greyed out, so the connection is simply shown as already made. */
+@media (scripting: none) {
+  .dordam-rail-fill {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .dordam-rail-head {
+    display: none;
+  }
 }
 
 /* Everything above is ornament on a page that already reads without it, so a

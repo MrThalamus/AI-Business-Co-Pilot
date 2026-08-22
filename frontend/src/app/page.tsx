@@ -18,6 +18,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
+import { CountUp, Meter } from '@/components/landing/CountUp';
+import { DayLoop } from '@/components/landing/DayLoop';
 import { NegotiationThread } from '@/components/landing/NegotiationThread';
 import { Reveal } from '@/components/landing/Reveal';
 import { readStoredAuth } from '@/lib/auth/token';
@@ -42,24 +44,33 @@ const bengali = Noto_Sans_Bengali({
 // The day is a loop, not a line — you post, the comments come, it moves to DM, they
 // haggle, it sells out, and you post again. Deliberately unnumbered: the sequence is
 // real, but 01/02/03 would make six parallel tools look like six ordered steps.
+//
+// Each moment carries the icon of the module that handles it, and they are the same
+// icons the grid below uses. That correspondence is the argument — these are not five
+// features arranged in a row, they are one day passing through the product.
 const day = [
   {
+    icon: ImagePlus,
     lead: 'You post a product.',
     text: 'Photo cleaned up, caption written in your voice. It waits in approvals until you publish it.',
   },
   {
+    icon: MessageCircle,
     lead: 'The comments start.',
-    text: '“price?” “delivery ache?” — the routine ones get answered. Anything unusual is left alone and flagged for you.',
+    text: '“price?” “delivery ache?” — the routine ones can answer themselves, on the posts where you switched that on. Anything unusual is left alone and flagged.',
   },
   {
+    icon: Inbox,
     lead: 'It moves to DM.',
     text: 'Every thread in one place, each with a reply already drafted the way you write.',
   },
   {
+    icon: Handshake,
     lead: 'They ask for last price.',
     text: 'The counter is worked out against the floor you set. Under the line it stops and asks you.',
   },
   {
+    icon: BellRing,
     lead: 'It sells out.',
     text: 'The people who asked about that exact product hear when it is back. Only them, only once.',
   },
@@ -72,7 +83,7 @@ const modules = [
   {
     icon: ImagePlus,
     title: 'Photo to post',
-    text: 'Drop a phone photo. Background cleaned, caption drafted in your voice, held for approval before anything publishes.',
+    text: 'One phone photo in, a finished post out — background removed, caption written against the voice you calibrated. It lands in approvals, never straight on the Page.',
   },
   {
     icon: MessageCircle,
@@ -82,12 +93,12 @@ const modules = [
   {
     icon: Inbox,
     title: 'One inbox',
-    text: 'Messenger threads in a single list, each with a draft ready. Suggest-only: the reply waits for you to send it.',
+    text: 'Every Messenger thread in one list, each with a draft against it. Suggest-only by design — there is no setting that lets a DM send itself.',
   },
   {
     icon: Handshake,
     title: 'Price negotiation',
-    text: 'Offers read, counters priced against your floor. At or above it closes; below it escalates to you, every time.',
+    text: 'Offers read and priced against your floor in code. Clear it and the reply is ready to send; fall below it and nothing is drafted at all.',
   },
   {
     icon: ChartColumn,
@@ -97,7 +108,7 @@ const modules = [
   {
     icon: BellRing,
     title: 'Restock notify',
-    text: 'A waitlist per product. Mark it back in stock and the people who asked are staged — you press send.',
+    text: 'A waitlist behind every product. Mark it back in stock and everyone who asked is queued — once each, and only the people who asked.',
   },
 ];
 
@@ -121,9 +132,31 @@ const guarantees = [
   },
 ];
 
+// Reads directly off the demo above it. Every line is the rule the backend actually
+// applies, which is what makes the thread a demonstration rather than an illustration:
+// the floor is C#, the model only writes the sentence, and a breach escalates no matter
+// how far into the haggle it happens.
+const negotiationRules = [
+  {
+    term: 'Your floor',
+    tone: 'text-taka',
+    text: 'Set per product, alongside a maximum discount. The tighter of the two wins.',
+  },
+  {
+    term: 'At or above it',
+    tone: 'text-approve',
+    text: 'The price is decided in code. The model is only asked to phrase the reply.',
+  },
+  {
+    term: 'Below it',
+    tone: 'text-over',
+    text: 'Nothing is drafted. The offer comes to you, however many rounds in.',
+  },
+];
+
 const channels = [
-  { name: 'Facebook Page', status: 'Connected' },
-  { name: 'Messenger', status: 'Connected' },
+  { name: 'Facebook Page', status: 'Live' },
+  { name: 'Messenger', status: 'Live' },
   { name: 'Instagram DM', status: 'Soon' },
   { name: 'WhatsApp', status: 'Soon' },
 ];
@@ -134,20 +167,16 @@ const faqs = [
     a: 'No DM ever sends itself — the co-pilot drafts and you send. The one exception is comments, and only if you switch auto-reply on for a specific post: then routine intents like price and delivery can be answered directly. Complaints, ambiguous comments and anything the classifier is unsure about are always left for you.',
   },
   {
-    q: 'Who decides the price?',
-    a: 'You do, per product. You set a floor and a maximum discount, and the tighter of the two wins. The model only reads what the buyer offered and phrases a price that has already been decided in code. At or above your floor it can close; below it, it stops and asks you — no matter how many rounds in you are.',
-  },
-  {
-    q: 'What does it connect to today?',
-    a: 'A Facebook Page and its Messenger inbox, over the normal Meta OAuth flow. Instagram and WhatsApp threads share the same model underneath but are not wired up yet, so they are marked as coming rather than promised.',
+    q: 'Can a good haggler talk it into a lower price?',
+    a: 'No, because the model is never the thing deciding. It reads the offer and phrases the reply; the number itself comes from a bound held in C#. A persuasive buyer, a long back-and-forth, ten rounds of pressure — none of it reaches a limit that does not live in the prompt. The rules that follow from that are set out under the demo above.',
   },
   {
     q: 'Does it write the way I write?',
     a: 'It is calibrated to. A short set of style questions captures how formal you are, how you greet people and how you close — and that voice is what captions, DM drafts and comment replies are generated against.',
   },
   {
-    q: 'What counts as a sale in the analytics?',
-    a: 'An agreed negotiation, not a delivered order. There is no orders module yet, so the inquiry-to-sale ratio uses agreement as its proxy. That is stated on the screen too rather than quietly rounded up.',
+    q: 'What is not built yet?',
+    a: 'Instagram and WhatsApp threads, and orders. No orders module means analytics counts an agreed negotiation rather than a delivered sale, which the screen says out loud instead of quietly rounding up. Everything else described on this page is running.',
   },
 ];
 
@@ -186,7 +215,9 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
           <span className="inline-flex items-center gap-2.5">
             <Logo className="size-5 shrink-0 text-ink" />
-            <span className="dordam-display text-[20px] font-semibold text-ink">Dordam</span>
+            <span className="dordam-display text-[20px] font-semibold whitespace-nowrap text-ink">
+              Sales Pilot
+            </span>
           </span>
 
           <div className="hidden items-center gap-8 md:flex">
@@ -237,14 +268,15 @@ export default function LandingPage() {
 
         <Reveal delay={70}>
           <h1 className="dordam-display mt-6 max-w-3xl text-[40px] leading-[1.04] font-semibold text-ink sm:text-[56px] lg:text-[68px]">
-            They will always ask for <span className="dordam-mark">last price</span>.
+            You are still answering <span className="dordam-mark">at midnight</span>.
           </h1>
         </Reveal>
 
         <Reveal delay={140}>
           <p className="mt-6 max-w-xl font-body text-[16px] leading-relaxed text-ink/70 sm:text-[18px]">
-            Dordam drafts the reply, holds the floor you set, and waits for your tap. No price goes
-            out under your line, and no DM sends itself.
+            Sales Pilot drafts the captions, the comment replies, the DM answers, the price counters
+            and the restock notes — all in your voice, all held until you tap send. The floor under
+            every price is enforced in code, not by a model.
           </p>
         </Reveal>
 
@@ -277,30 +309,65 @@ export default function LandingPage() {
               <Check aria-hidden="true" className="size-3.5 text-approve" />
               Connect your Page in a couple of clicks
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Check aria-hidden="true" className="size-3.5 text-approve" />
-              Nothing publishes without you
-            </span>
           </p>
+        </Reveal>
+
+        {/* The six modules named on the first screen. The grid further down explains
+            them; this is only here so nobody reads the headline, sees a negotiation
+            demo underneath it, and concludes the product is a haggling tool. */}
+        <Reveal delay={260}>
+          <ul className="mt-10 flex flex-wrap items-center gap-x-7 gap-y-3.5 border-t border-rule pt-6">
+            {modules.map((module) => {
+              const Icon = module.icon;
+
+              return (
+                <li key={module.title} className="inline-flex items-center gap-2">
+                  <Icon aria-hidden="true" className="size-4 text-approve" strokeWidth={1.7} />
+                  <span className="font-body text-[13px] font-medium text-ink/70">
+                    {module.title}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </Reveal>
       </header>
 
-      {/* The thesis is the mechanic, so it sits directly under the headline rather than
-          as a screenshot beside it. */}
+      {/* The demo is negotiation-only, so it now says so. Left unlabelled directly under
+          a broad headline it read as "this is what the product does" rather than as the
+          one moment of the day that is worth watching in full. */}
       <section
-        className="mx-auto max-w-6xl px-5 pt-8 pb-6 sm:px-8"
+        className="mx-auto max-w-6xl px-5 pt-10 pb-6 sm:px-8"
         aria-label="How a negotiation works"
       >
+        <Reveal>
+          <p className="font-body text-[10.5px] font-bold tracking-[0.16em] text-taka uppercase">
+            A moment from that day
+          </p>
+          <h2 className="dordam-display mt-3 mb-7 max-w-lg text-[24px] leading-tight font-semibold text-ink sm:text-[30px]">
+            They will always ask for last price.
+          </h2>
+        </Reveal>
+
         <Reveal delay={120}>
           <NegotiationThread />
         </Reveal>
 
         <Reveal delay={60}>
-          <p className="mt-5 max-w-xl font-body text-[13.5px] leading-relaxed text-ink/55">
-            <span className="font-bangla text-ink/80">দরদাম</span> is the haggle itself — the back
-            and forth over price. It is the part of the day that eats the most time, so it is the
-            part the co-pilot is built around.
-          </p>
+          <dl className="mt-6 grid gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-3">
+            {negotiationRules.map((rule) => (
+              <div key={rule.term} className="bg-white/70 px-5 py-4 backdrop-blur">
+                <dt
+                  className={`font-body text-[10.5px] font-bold tracking-[0.14em] uppercase ${rule.tone}`}
+                >
+                  {rule.term}
+                </dt>
+                <dd className="mt-2 font-body text-[13px] leading-relaxed text-ink/65">
+                  {rule.text}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </Reveal>
       </section>
 
@@ -319,7 +386,7 @@ export default function LandingPage() {
                 </span>
                 <span
                   className={
-                    channel.status === 'Connected'
+                    channel.status === 'Live'
                       ? 'rounded-full bg-approve/10 px-2 py-0.5 font-body text-[10px] font-bold tracking-wide text-approve uppercase'
                       : 'rounded-full bg-ink/[0.06] px-2 py-0.5 font-body text-[10px] font-bold tracking-wide text-ink/45 uppercase'
                   }
@@ -333,41 +400,25 @@ export default function LandingPage() {
       </section>
 
       <section id="day" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24">
-        <Reveal>
-          <p className="font-body text-[10.5px] font-bold tracking-[0.16em] text-approve uppercase">
-            The loop
-          </p>
-          <h2 className="dordam-display mt-3 max-w-lg text-[30px] leading-tight font-semibold text-ink sm:text-[38px]">
-            One day, one thread.
-          </h2>
-        </Reveal>
+        {/* Two columns on wide screens: the heading stays put while the day scrolls past
+            it, which both fills the dead right-hand margin the old single column left and
+            keeps the framing on screen for the whole sequence. */}
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,290px)_minmax(0,1fr)] lg:gap-20">
+          <Reveal className="lg:sticky lg:top-28 lg:self-start">
+            <p className="font-body text-[10.5px] font-bold tracking-[0.16em] text-approve uppercase">
+              The loop
+            </p>
+            <h2 className="dordam-display mt-3 text-[30px] leading-tight font-semibold text-ink sm:text-[38px]">
+              One day, one thread.
+            </h2>
+            <p className="mt-5 max-w-sm font-body text-[14.5px] leading-relaxed text-ink/65">
+              One customer and one product record, moving through five moments of the same
+              day — not five separate tools you switch between.
+            </p>
+          </Reveal>
 
-        <ol className="relative mt-12 max-w-2xl list-none pl-8">
-          {/* The rail fades out at the bottom because the day does not end there — it
-              starts over, which is what the line under the list says. */}
-          <span
-            aria-hidden="true"
-            className="absolute top-2 bottom-0 left-0 w-px bg-gradient-to-b from-approve/40 via-rule to-transparent"
-          />
-          {day.map((step, index) => (
-            <Reveal as="li" key={step.lead} delay={index * 60} className="relative pb-9 last:pb-0">
-              <span
-                aria-hidden="true"
-                className="absolute top-[6px] -left-8 grid size-[15px] -translate-x-1/2 place-items-center rounded-full border border-approve/25 bg-paper"
-              >
-                <span className="size-[7px] rounded-full bg-approve" />
-              </span>
-              <p className="font-body text-[15.5px] font-semibold text-ink">{step.lead}</p>
-              <p className="mt-1.5 font-body text-[14px] leading-relaxed text-ink/65">{step.text}</p>
-            </Reveal>
-          ))}
-        </ol>
-
-        <Reveal delay={80}>
-          <p className="mt-5 max-w-2xl pl-8 font-body text-[14px] text-ink/45">
-            Then you post the next thing, and it starts again.
-          </p>
-        </Reveal>
+          <DayLoop steps={day} />
+        </div>
       </section>
 
       <section id="modules" className="mx-auto max-w-6xl scroll-mt-24 px-5 pb-16 sm:px-8 sm:pb-24">
@@ -415,6 +466,10 @@ export default function LandingPage() {
           <h2 className="dordam-display mt-3 max-w-xl text-[30px] leading-tight font-semibold text-ink sm:text-[38px]">
             An assistant, not an autopilot.
           </h2>
+          <p className="mt-4 max-w-xl font-body text-[15px] leading-relaxed text-ink/65">
+            The haggling is the job; everything around it is admin. Sales Pilot takes the admin
+            and leaves every decision that costs money with you — enforced three ways.
+          </p>
         </Reveal>
 
         <div className="mt-11 grid gap-px overflow-hidden rounded-2xl border border-rule bg-rule sm:grid-cols-3">
@@ -468,15 +523,18 @@ export default function LandingPage() {
               </p>
               <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5">
                 {[
-                  { label: 'Inquiries', value: '128' },
-                  { label: 'Agreed', value: '41' },
-                  { label: 'Below floor', value: '17' },
-                  { label: 'Stale stock', value: '3' },
-                ].map((stat) => (
+                  { label: 'Inquiries', value: 128 },
+                  { label: 'Agreed', value: 41 },
+                  { label: 'Below floor', value: 17 },
+                  { label: 'Stale stock', value: 3 },
+                ].map((stat, index) => (
                   <div key={stat.label}>
                     <dt className="font-body text-[11.5px] text-ink/50">{stat.label}</dt>
                     <dd className="dordam-numeric dordam-display mt-1 text-[26px] font-semibold text-ink">
-                      {stat.value}
+                      {/* Staggered so the four figures settle in sequence rather than
+                          snapping together, which reads as four separate readings
+                          arriving rather than one block switching on. */}
+                      <CountUp to={stat.value} delay={index * 90} />
                     </dd>
                   </div>
                 ))}
@@ -489,32 +547,13 @@ export default function LandingPage() {
                   role="img"
                   aria-label="32 percent of inquiries reached an agreed price"
                 >
-                  <span className="block h-full w-[32%] rounded-full bg-gradient-to-r from-approve-lift to-approve" />
+                  <Meter percent={32} />
                 </div>
                 <p className="dordam-numeric mt-2 font-body text-[11.5px] text-ink/45">
                   32% · sample figures
                 </p>
               </div>
             </div>
-          </div>
-        </Reveal>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8 sm:pb-24">
-        <Reveal>
-          <div className="mx-auto max-w-3xl text-center">
-            <span
-              aria-hidden="true"
-              className="mx-auto block h-px w-16 bg-gradient-to-r from-transparent via-taka/50 to-transparent"
-            />
-            <p className="dordam-display mt-8 text-[26px] leading-snug font-semibold text-balance text-ink sm:text-[32px]">
-              The haggling is the job. Everything around it is admin.
-            </p>
-            <p className="mt-6 font-body text-[13px] leading-relaxed text-ink/55">
-              That premise came out of building this with{' '}
-              <span className="font-semibold text-ink/75">TechMart</span> — the demo client, an
-              actual business rather than a logo on a wall.
-            </p>
           </div>
         </Reveal>
       </section>
@@ -590,11 +629,13 @@ export default function LandingPage() {
             <div className="max-w-xs">
               <span className="inline-flex items-center gap-2.5">
                 <Logo className="size-5 shrink-0 text-ink" />
-                <span className="dordam-display text-[19px] font-semibold text-ink">Dordam</span>
+                <span className="dordam-display text-[19px] font-semibold whitespace-nowrap text-ink">
+                  Sales Pilot
+                </span>
               </span>
               <p className="mt-3 font-body text-[12.5px] leading-relaxed text-ink/50">
-                <span className="font-bangla">দরদাম</span> — the bargaining the negotiation module
-                is named for.
+                Comments, DMs, price negotiation and restock in one place — with your approval
+                on every send.
               </p>
             </div>
 
@@ -649,7 +690,7 @@ export default function LandingPage() {
 
           <div className="mt-12 border-t border-rule pt-6">
             <p className="font-body text-[12px] text-ink/45">
-              © {new Date().getFullYear()} Dordam
+              © {new Date().getFullYear()} Sales Pilot
             </p>
           </div>
         </div>
