@@ -191,28 +191,77 @@ button { cursor: pointer; }
    approve = the owner's tap, taka = money in motion, over = below the floor.
    --------------------------------------------------------------------------- */
 @theme {
-  --color-ink: #131a17;
-  --color-paper: #f7f8f7;
-  --color-approve: #0c5c3d;
-  --color-taka: #b8730a;
-  --color-over: #b3261e;
-  --color-rule: #dfe4e0;
+  /* --- Grounds ------------------------------------------------------------
+     A dark page, warm rather than navy — the blue family is out. canvas is the
+     floor, the two bands are raised zones above it, and paper is the card
+     surface, lifted again at 1.12x so a card still reads as a surface rather
+     than a rectangle drawn on the floor.
 
-  /* Lighter partners for the two accents. Used only as the far stop of a
-     gradient or as a hover state — never as a text colour, where they would
-     fall under 4.5:1 on paper. */
-  --color-approve-lift: #12805a;
-  --color-taka-lift: #d99413;
+     The roles of ink and paper are inverted from a light theme: ink is what you
+     write with, which on a dark page is near-white, and paper is the pane you
+     write it on, which is dark. Every text-ink / bg-paper in the components keeps
+     working because the names describe roles, not lightness. */
+  --color-canvas: #17111a;
+  --color-canvas-cool: #1e1622;
+  --color-canvas-warm: #1f1815;
+  --color-paper: #241c26;
 
-  /* The deep panel behind the closing CTA and the footer: ink pushed a shade
-     further down so an ink-bordered element can still be read against it. */
-  --color-pitch: #0c110f;
+  --color-ink: #f5ecef;
+
+  /* --- Jade: the primary and the owner's tap -------------------------------
+     Accents invert too: on a dark ground a colour has to be light to be read, so
+     every hue here is the bright end of its range rather than the deep end. The
+     primary button therefore carries dark text, not white (8.70:1). */
+  --color-deep: #0d2b1e;
+  --color-approve: #2fc98a;
+  --color-approve-lift: #4ee0a4;
+  --color-approve-soft: #1c3a30;
+
+  /* --- Gold: money in motion ---------------------------------------------- */
+  --color-taka-ink: #f3c14e;
+  --color-taka: #e8a72c;
+  --color-taka-lift: #ffd166;
+  --color-taka-soft: #3a2e14;
+
+  /* --- Rose: below the floor ---------------------------------------------- */
+  --color-over: #ff7b8a;
+  --color-over-soft: #3d1c25;
+
+  /* --- Module hues ---------------------------------------------------------
+     The same six identities as the light theme, lifted to their bright ends. No
+     blue: coral, purple, magenta, jade, lime, and a mauve neutral for analytics.
+     All clear 6.6:1 or better on every ground. */
+  --color-vermilion: #ff8a5c;
+  --color-purple: #c98cf5;
+  --color-magenta: #f77fc0;
+  --color-olive: #c3d452;
+  --color-charcoal: #c6b8c2;
+
+  /* Hairlines are lighter than the ground on a dark page, not darker. */
+  --color-rule: #392e3d;
+  --color-rule-strong: #52435a;
+
+  --color-pitch: #2a1d2e;
 
   --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
   /* Noto Sans Bengali is in the stack purely for ৳ (U+09F3) — the Latin faces do
      not carry it, and without the fallback every price breaks font mid-number.
      There is no Bengali *copy* on the page; this is one glyph. */
   --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
+}
+
+/* The browser paints the overscroll strip — and the area behind a rubber-band pull —
+   from the root element's background, not from .dordam-landing. The landing's ground
+   lives on an inner div, so pulling the page down exposed the shared body colour
+   (#f7f8fc, the signed-in dashboard's) as a white bar above the nav.
+
+   Scoped with :has() so it only applies on the route that actually renders the landing;
+   the dashboard keeps its own light ground. color-scheme goes here too, which is what
+   makes the scrollbar and any native control render dark instead of light. */
+html:has(.dordam-landing),
+html:has(.dordam-landing) body {
+  background: var(--color-canvas);
+  color-scheme: dark;
 }
 
 .dordam-landing {
@@ -234,7 +283,7 @@ button { cursor: pointer; }
   --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
 
   font-family: var(--font-body);
-  background: var(--color-paper);
+  background: var(--color-canvas);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -243,16 +292,16 @@ button { cursor: pointer; }
      black shadow over warm paper reads as dirt, not as depth. Each step keeps a
      tight contact shadow plus a wide ambient one, which is what separates a
      lifted surface from a blurred rectangle. */
-  --lift-1: 0 1px 2px rgba(19, 26, 23, 0.05), 0 1px 3px rgba(19, 26, 23, 0.04);
+  --lift-1: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   --lift-2:
-    0 1px 2px rgba(19, 26, 23, 0.05), 0 6px 14px -4px rgba(19, 26, 23, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --lift-3:
-    0 2px 4px rgba(19, 26, 23, 0.05), 0 16px 34px -10px rgba(19, 26, 23, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    0 4px 8px rgba(0, 0, 0, 0.5), 0 24px 48px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
   --lift-4:
-    0 3px 6px rgba(19, 26, 23, 0.05), 0 30px 60px -14px rgba(19, 26, 23, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    0 6px 12px rgba(0, 0, 0, 0.5), 0 40px 80px -20px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 /* Two washes and a dot grid, painted once behind everything and pinned to the
@@ -265,9 +314,13 @@ button { cursor: pointer; }
   z-index: -2;
   pointer-events: none;
   background:
-    radial-gradient(58rem 34rem at 12% -8%, rgba(12, 92, 61, 0.09), transparent 62%),
-    radial-gradient(48rem 30rem at 96% 2%, rgba(184, 115, 10, 0.08), transparent 60%),
-    radial-gradient(60rem 40rem at 50% 118%, rgba(12, 92, 61, 0.06), transparent 64%);
+    radial-gradient(48rem 30rem at 4% -10%, rgba(255, 138, 92, 0.2), transparent 60%),
+    radial-gradient(40rem 26rem at 96% -6%, rgba(247, 127, 192, 0.17), transparent 58%),
+    radial-gradient(38rem 26rem at 62% 12%, rgba(255, 209, 102, 0.13), transparent 60%),
+    radial-gradient(44rem 30rem at 94% 38%, rgba(201, 140, 245, 0.15), transparent 60%),
+    radial-gradient(42rem 30rem at -4% 62%, rgba(47, 201, 138, 0.16), transparent 58%),
+    radial-gradient(38rem 26rem at 78% 82%, rgba(195, 212, 82, 0.11), transparent 60%),
+    radial-gradient(56rem 38rem at 40% 112%, rgba(232, 167, 44, 0.15), transparent 62%);
 }
 
 .dordam-landing::after {
@@ -276,13 +329,20 @@ button { cursor: pointer; }
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.5;
-  background-image: radial-gradient(rgba(19, 26, 23, 0.16) 1px, transparent 1px);
+  opacity: 0.55;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
   background-size: 26px 26px;
   /* The grid states the plan of the page without ever being looked at, so it is
-     masked away everywhere the eye actually rests. */
-  -webkit-mask-image: radial-gradient(52rem 40rem at 50% 0%, #000, transparent 72%);
-  mask-image: radial-gradient(52rem 40rem at 50% 0%, #000, transparent 72%);
+     masked to the edges — present in the margins, gone from the column where the
+     text actually sits. */
+  -webkit-mask-image:
+    radial-gradient(60rem 44rem at 50% 0%, #000, transparent 76%),
+    linear-gradient(90deg, #000 0%, transparent 22%, transparent 78%, #000 100%);
+  mask-image:
+    radial-gradient(60rem 44rem at 50% 0%, #000, transparent 76%),
+    linear-gradient(90deg, #000 0%, transparent 22%, transparent 78%, #000 100%);
+  -webkit-mask-composite: source-over;
+  mask-composite: add;
 }
 
 .dordam-landing :focus-visible {
@@ -291,37 +351,378 @@ button { cursor: pointer; }
   border-radius: 4px;
 }
 
+@property --dordam-beam {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes dordam-beam {
+  to {
+    --dordam-beam: 360deg;
+  }
+}
+
 /* --- Surfaces ------------------------------------------------------------ */
 
-/* The standard raised card: a near-white pane over paper. Slightly translucent
-   so the wash behind it tints the surface instead of blanking it out. */
+/* Every raised surface on the page uses one border technique: two backgrounds,
+   the fill clipped to the padding box and a gradient clipped to the border box.
+   A flat 1px hairline is what made the page read as a wireframe — a real edge
+   catches light unevenly, warm where the amber wash falls and green where the
+   approve wash does, and this is the only way to get that without wrapping every
+   card in an extra element. */
 .dordam-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.72));
-  border: 1px solid var(--color-rule);
+  border: 1px solid transparent;
+  /* A top-lit rim rather than a diagonal colour sweep. The old 152deg gradient put one
+     stop on the left edge and another on the right, which is fine on a tall card and
+     falls apart on a wide short one — the FAQ rows read as a frame with mismatched
+     sides and an amber line along the bottom. Light comes from above on this page, so
+     the edge is brightest at the top and fades to almost nothing at the bottom, which
+     is what an actual lit edge does at any aspect ratio. */
+  background:
+    linear-gradient(180deg, #2a2130, rgba(36, 28, 38, 0.96)) padding-box,
+    linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.17),
+        rgba(255, 255, 255, 0.07) 32%,
+        rgba(255, 255, 255, 0.035) 68%,
+        rgba(255, 255, 255, 0.025)
+      )
+      border-box;
   box-shadow: var(--lift-2);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
 }
 
 .dordam-card-hover {
   transition:
-    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.35s ease;
+    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.4s ease;
 }
 
 .dordam-card-hover:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--lift-3);
-  border-color: rgba(12, 92, 61, 0.28);
+  transform: translateY(-4px);
+  box-shadow:
+    var(--lift-3),
+    0 0 0 1px color-mix(in srgb, var(--hue, var(--color-approve)) 20%, transparent),
+    0 18px 44px -18px color-mix(in srgb, var(--hue, var(--color-approve)) 55%, transparent);
+  /* Three layers: the pane, a rotating conic that is mostly transparent, and the lit rim
+     underneath. Where the conic is transparent the rim shows through, so the edge stays
+     continuous and one bright segment travels around it. */
+  background:
+    linear-gradient(180deg, #322639, rgba(42, 33, 44, 0.98)) padding-box,
+    conic-gradient(
+        from var(--dordam-beam) at 50% 50%,
+        transparent 0deg,
+        color-mix(in srgb, var(--hue, var(--color-approve)) 80%, white) 26deg,
+        color-mix(in srgb, var(--hue, var(--color-approve)) 60%, transparent) 52deg,
+        transparent 96deg,
+        transparent 360deg
+      )
+      border-box,
+    linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--hue, var(--color-approve)) 55%, transparent),
+        color-mix(in srgb, var(--hue, var(--color-approve)) 18%, transparent) 38%,
+        rgba(255, 255, 255, 0.05) 75%,
+        rgba(255, 255, 255, 0.03)
+      )
+      border-box;
+  animation: dordam-beam 3.4s linear infinite;
 }
 
-/* The demo pane sits a full step above everything else on the page — it is the
-   argument, so it gets the elevation budget the rest of the page spends on
-   hairlines. */
+/* The demo pane sits a full step above everything else — it is the argument, so
+   it gets the elevation budget the rest of the page spends on hairlines. */
 .dordam-stage {
-  background: linear-gradient(180deg, #ffffff, #fbfcfb);
-  border: 1px solid var(--color-rule);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #2e2436, #241c26) padding-box,
+    linear-gradient(
+        180deg,
+        rgba(47, 201, 138, 0.5),
+        rgba(255, 255, 255, 0.09) 30%,
+        rgba(255, 255, 255, 0.04) 70%,
+        rgba(255, 255, 255, 0.03)
+      )
+      border-box;
   box-shadow: var(--lift-4);
+}
+
+/* --- Dynamic corners -----------------------------------------------------
+   Corners are deliberately not a uniform radius. The two on the reading diagonal —
+   top-left where the eye enters a box and bottom-right where it leaves — are drawn
+   wide, and the other two are drawn tight. A page built entirely from equally
+   rounded rectangles reads as a grid of identical pills; this gives every box a
+   direction.
+
+   On hover, or when a disclosure opens, the pair swaps and the shape itself
+   animates over half a second. It runs on the same easing as the lift, so the
+   corner morph and the rise read as one movement rather than two. */
+.dordam-corner {
+  border-radius: 1.3rem 0.4rem 1.3rem 0.4rem;
+  transition: border-radius 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dordam-corner:hover,
+.dordam-corner[open] {
+  border-radius: 0.4rem 1.3rem 0.4rem 1.3rem;
+}
+
+/* The same idea at chip scale, for the icon wells. These follow their card rather
+   than reacting on their own, so the hue tile and the box it sits in turn together. */
+.dordam-corner-sm {
+  border-radius: 0.85rem 0.3rem 0.85rem 0.3rem;
+  transition: border-radius 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dordam-corner:hover .dordam-corner-sm,
+.dordam-corner[open] .dordam-corner-sm {
+  border-radius: 0.3rem 0.85rem 0.3rem 0.85rem;
+}
+
+.dordam-corner-xs {
+  border-radius: 0.5rem 0.2rem 0.5rem 0.2rem;
+  transition: border-radius 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A corner that keeps re-drawing itself is motion, so a reduced-motion preference
+   pins it to the resting shape. */
+@media (prefers-reduced-motion: reduce) {
+  .dordam-corner,
+  .dordam-corner:hover,
+  .dordam-corner[open] {
+    border-radius: 1.3rem 0.4rem 1.3rem 0.4rem;
+  }
+
+  .dordam-corner-sm,
+  .dordam-corner:hover .dordam-corner-sm,
+  .dordam-corner[open] .dordam-corner-sm {
+    border-radius: 0.85rem 0.3rem 0.85rem 0.3rem;
+  }
+
+  .dordam-corner-xs {
+    border-radius: 0.5rem 0.2rem 0.5rem 0.2rem;
+  }
+}
+
+/* An open question is a raised surface, not just taller text — the border warms to the
+   accent and the pane lifts, so the one you opened is obvious in a stack of four. */
+.dordam-faq {
+  transition:
+    box-shadow 0.3s ease,
+    background 0.3s ease;
+}
+
+.dordam-faq[open] {
+  box-shadow: var(--lift-3);
+  background:
+    linear-gradient(180deg, #322639, rgba(42, 33, 44, 0.98)) padding-box,
+    linear-gradient(
+        180deg,
+        rgba(47, 201, 138, 0.75),
+        rgba(47, 201, 138, 0.2) 34%,
+        rgba(255, 255, 255, 0.05) 72%,
+        rgba(255, 255, 255, 0.03)
+      )
+      border-box;
+}
+
+/* A tinted ground for a whole section, so the page has bands instead of one
+   unbroken sheet of paper from the nav to the footer. */
+.dordam-panel {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(165deg, var(--color-canvas-cool), rgba(48, 38, 52, 0.9) 55%, var(--color-canvas-warm))
+      padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05) 40%, rgba(255, 255, 255, 0.025))
+      border-box;
+  box-shadow: var(--lift-1);
+}
+
+/* Section labels. Plain uppercase text was doing the job of a label without ever
+   looking like one; as a tinted pill it becomes a piece of the palette and gives
+   each section a coloured anchor to open on. */
+.dordam-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.3rem 0.72rem;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, rgba(47, 201, 138, 0.2), rgba(47, 201, 138, 0.06));
+  box-shadow:
+    inset 0 0 0 1px rgba(47, 201, 138, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--color-approve);
+}
+
+.dordam-eyebrow-taka {
+  background: linear-gradient(180deg, rgba(255, 209, 102, 0.2), rgba(232, 167, 44, 0.06));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 209, 102, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--color-taka-ink);
+}
+
+/* The closing panel. A dark block on a pale page needs an edge or it reads as a hole
+   punched in the paper, so it carries a warm ring and a lifted shadow of its own. */
+.dordam-pitch {
+  background:
+    linear-gradient(165deg, #3a2942, var(--color-pitch) 55%, #1b1220) padding-box,
+    linear-gradient(180deg, rgba(47, 201, 138, 0.55), rgba(255, 209, 102, 0.22) 30%, rgba(255, 255, 255, 0.07) 70%, rgba(255, 255, 255, 0.04))
+      border-box;
+  border: 1px solid transparent;
+  box-shadow:
+    0 2px 6px rgba(37, 26, 30, 0.14),
+    0 40px 80px -24px rgba(8, 48, 31, 0.55);
+}
+
+/* Section bands. The page was one unbroken sheet of paper from the nav to the
+   footer, which is most of what made it read as flat — nothing told the eye where
+   one argument ended and the next began. Each band is a tinted ground that fades
+   in and out at its edges rather than butting against a hard line, and all of them
+   stay translucent so the fixed mesh behind the page still shows through.
+
+   Cool for the "what it does / how you stay in charge" zone, warm for the "proof
+   and questions" zone: two grounds, so the page has three movements instead of one.
+   Both sit within two percent of paper — a band should be felt, not noticed. */
+.dordam-band-cool {
+  background: linear-gradient(
+    180deg,
+    rgba(30, 22, 34, 0),
+    rgba(30, 22, 34, 0.95) 8%,
+    rgba(33, 24, 37, 0.95) 92%,
+    rgba(30, 22, 34, 0)
+  );
+}
+
+.dordam-band-warm {
+  background: linear-gradient(
+    180deg,
+    rgba(31, 24, 21, 0),
+    rgba(31, 24, 21, 0.94) 8%,
+    rgba(34, 26, 22, 0.94) 92%,
+    rgba(31, 24, 21, 0)
+  );
+}
+
+/* The footer closes the page, so it gets a solid ground rather than a fading one. */
+.dordam-band-foot {
+  background: linear-gradient(180deg, rgba(30, 22, 34, 0.95), rgba(20, 15, 23, 0.99));
+}
+
+/* The icon chips: modules, loop markers, guarantees. A tinted well rather than a
+   flat square — ring, gradient and an inner top highlight, so it reads as a
+   pressed tile with the accent glowing out of it. */
+.dordam-tile {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--hue, var(--color-approve)) 22%, transparent), color-mix(in srgb, var(--hue, var(--color-approve)) 8%, transparent) 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-approve)) 38%, transparent),
+    0 4px 10px -6px color-mix(in srgb, var(--hue, var(--color-approve)) 55%, transparent);
+  color: var(--hue, var(--color-approve));
+}
+
+.dordam-tile-clay { --hue: var(--color-vermilion); }
+.dordam-tile-teal { --hue: var(--color-purple); }
+.dordam-tile-indigo { --hue: var(--color-magenta); }
+.dordam-tile-plum { --hue: var(--color-olive); }
+.dordam-tile-taka2 { --hue: var(--color-charcoal); }
+
+.dordam-tile-taka {
+  background: linear-gradient(160deg, rgba(255, 209, 102, 0.22), rgba(232, 167, 44, 0.08) 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 209, 102, 0.38),
+    0 4px 10px -6px rgba(255, 209, 102, 0.35);
+  color: var(--color-taka-ink);
+}
+
+/* Primary action. The inner top highlight is what stops a flat green rectangle
+   from looking like a disabled state, and the glow is tinted with the button's
+   own colour rather than black. */
+.dordam-cta {
+  background: linear-gradient(180deg, var(--color-approve-lift), var(--color-approve) 70%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1px rgba(47, 201, 138, 0.9),
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 12px 30px -10px rgba(47, 201, 138, 0.55);
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease,
+    filter 0.2s ease;
+}
+
+.dordam-cta:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(78, 224, 164, 0.95),
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    0 20px 44px -12px rgba(47, 201, 138, 0.7);
+}
+
+/* Secondary action — same geometry, no fill, so the pair reads as one control. */
+.dordam-cta-ghost {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(52, 41, 57, 0.9), rgba(40, 31, 44, 0.8)) padding-box,
+    linear-gradient(180deg, rgba(245, 236, 239, 0.24), rgba(245, 236, 239, 0.1)) border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease,
+    background 0.25s ease;
+}
+
+.dordam-cta-ghost:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 6px 16px -8px rgba(37, 26, 30, 0.25);
+  background:
+    linear-gradient(180deg, rgba(62, 49, 68, 0.95), rgba(48, 38, 53, 0.88)) padding-box,
+    linear-gradient(180deg, rgba(47, 201, 138, 0.55), rgba(47, 201, 138, 0.25)) border-box;
+}
+
+/* Border variants of the fading rule, for the many places a divider is a border
+   on the element itself rather than a standalone <hr>. border-image is what lets
+   a border carry a gradient at all. */
+.dordam-rule-top {
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(
+      90deg,
+      transparent,
+      rgba(47, 201, 138, 0.4) 14%,
+      var(--color-rule-strong) 50%,
+      rgba(255, 209, 102, 0.36) 86%,
+      transparent
+    )
+    1;
+}
+
+.dordam-rule-y {
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(
+      90deg,
+      transparent,
+      rgba(47, 201, 138, 0.4) 14%,
+      var(--color-rule-strong) 50%,
+      rgba(255, 209, 102, 0.36) 86%,
+      transparent
+    )
+    1;
+}
+
+/* Grid hairlines between cells of a joined block (the rules strip, the three
+   guarantees). Same idea as .dordam-rule but as the gap fill. */
+.dordam-grid-lines {
+  background: linear-gradient(150deg, rgba(47, 201, 138, 0.35), var(--color-rule-strong) 50%, rgba(255, 209, 102, 0.32));
 }
 
 /* Nav is transparent over the hero and only becomes a bar once the page has
@@ -335,10 +736,17 @@ button { cursor: pointer; }
 }
 
 .dordam-nav[data-stuck="true"] {
-  background: rgba(247, 248, 247, 0.82);
-  backdrop-filter: blur(14px) saturate(1.4);
-  border-bottom-color: var(--color-rule);
-  box-shadow: 0 1px 20px -8px rgba(19, 26, 23, 0.2);
+  background: rgba(23, 17, 26, 0.86);
+  backdrop-filter: blur(16px) saturate(1.6);
+  border-image: linear-gradient(
+      90deg,
+      transparent,
+      rgba(47, 201, 138, 0.4),
+      rgba(255, 209, 102, 0.34),
+      transparent
+    )
+    1;
+  box-shadow: 0 1px 24px -10px rgba(37, 26, 30, 0.3);
 }
 
 /* --- Type ---------------------------------------------------------------- */
@@ -366,7 +774,7 @@ button { cursor: pointer; }
   height: 0.32em;
   z-index: -1;
   border-radius: 0.18em;
-  background: linear-gradient(105deg, rgba(184, 115, 10, 0.28), rgba(184, 115, 10, 0.12));
+  background: linear-gradient(105deg, rgba(47, 201, 138, 0.28), rgba(255, 209, 102, 0.2));
 }
 
 /* Tabular figures everywhere a price appears, so ৳950 and ৳800 stay the same
@@ -509,8 +917,8 @@ button { cursor: pointer; }
 .dordam-rail-head {
   top: calc(22px + var(--loop-progress, 0) * (100% - 44px));
   box-shadow:
-    0 0 0 3px rgba(12, 92, 61, 0.14),
-    0 0 12px 2px rgba(18, 128, 90, 0.55);
+    0 0 0 3px rgba(47, 201, 138, 0.22),
+    0 0 16px 4px rgba(78, 224, 164, 0.75);
   animation: dordam-head 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
@@ -552,5 +960,6 @@ button { cursor: pointer; }
 
   .dordam-card-hover:hover {
     transform: none;
+    animation: none;
   }
 }

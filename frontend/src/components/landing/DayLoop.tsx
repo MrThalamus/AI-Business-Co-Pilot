@@ -18,6 +18,8 @@ import { useEffect, useRef, useState } from 'react';
 
 type Step = {
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  /** The module hue class this moment belongs to, so the rail matches the grid below. */
+  tone: string;
   lead: string;
   text: string;
 };
@@ -100,7 +102,8 @@ export function DayLoop({ steps }: { steps: Step[] }) {
   const filled = reduced ? 1 : progress;
 
   // Each marker sits at its own fraction of the rail, so it lights the moment the line
-  // arrives rather than all of them together. The +1 accounts for the closing loop mark.
+  // arrives rather than all of them together. The small negative slack lets a marker
+  // light as the line reaches it rather than a frame after.
   const litThrough = (index: number) => filled >= index / steps.length - 0.02;
   const headVisible = !reduced && filled > 0.01 && filled < 0.99;
 
@@ -121,7 +124,7 @@ export function DayLoop({ steps }: { steps: Step[] }) {
           whatever length has been drawn so far. */}
       <span
         aria-hidden="true"
-        className="dordam-rail-fill absolute top-[22px] bottom-[22px] left-[21px] w-px bg-gradient-to-b from-approve via-approve/70 to-taka"
+        className="dordam-rail-fill absolute top-[22px] bottom-[22px] left-[21px] w-px bg-gradient-to-b from-approve via-taka/70 to-taka"
       />
 
       {headVisible ? (
@@ -140,10 +143,10 @@ export function DayLoop({ steps }: { steps: Step[] }) {
             <li key={step.lead} className="relative pb-10 pl-[62px]">
               <span
                 aria-hidden="true"
-                className={`absolute top-0 left-0 grid size-[43px] place-items-center rounded-xl border transition-all duration-500 ${
+                className={`dordam-corner-sm absolute top-0 left-0 grid size-[43px] place-items-center transition-all duration-500 ${
                   lit
-                    ? 'border-approve/25 bg-gradient-to-br from-white to-paper text-approve shadow-[0_1px_2px_rgba(19,26,23,0.05),0_6px_14px_-8px_rgba(12,92,61,0.35)]'
-                    : 'border-rule bg-white/60 text-ink/25'
+                    ? `dordam-tile ${step.tone}`
+                    : 'bg-paper/70 text-ink/25 shadow-[inset_0_0_0_1px_var(--color-rule-strong)]'
                 }`}
               >
                 <Icon className="size-[18px]" strokeWidth={1.7} />
@@ -169,8 +172,10 @@ export function DayLoop({ steps }: { steps: Step[] }) {
       <div className="relative pl-[62px]">
         <span
           aria-hidden="true"
-          className={`absolute top-0 left-0 grid size-[43px] place-items-center rounded-xl border border-dashed bg-paper transition-all duration-500 ${
-            filled >= 0.98 ? 'border-taka/45 text-taka' : 'border-rule text-ink/25'
+          className={`dordam-corner-sm absolute top-0 left-0 grid size-[43px] place-items-center transition-all duration-500 ${
+            filled >= 0.98
+              ? 'dordam-tile-taka'
+              : 'bg-paper/70 text-ink/25 shadow-[inset_0_0_0_1px_var(--color-rule-strong)]'
           }`}
         >
           <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor">
@@ -182,7 +187,7 @@ export function DayLoop({ steps }: { steps: Step[] }) {
             />
           </svg>
         </span>
-        <p className="pt-3 font-body text-[14.5px] leading-relaxed text-ink/55">
+        <p className="pt-3 font-body text-[14.5px] leading-relaxed text-ink/65">
           Then you post the next thing, and it starts again.
         </p>
       </div>

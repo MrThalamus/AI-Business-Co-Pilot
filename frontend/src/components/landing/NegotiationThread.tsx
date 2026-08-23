@@ -82,7 +82,7 @@ function Turn({ children, note }: { children: React.ReactNode; note?: React.Reac
     <div className="dordam-rise grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_156px] lg:items-center lg:gap-6">
       <div className="min-w-0">{children}</div>
       {note ? (
-        <p className="font-body text-[11px] leading-snug text-ink/45 lg:text-right">{note}</p>
+        <p className="font-body text-[11px] leading-snug text-ink/65 lg:text-right">{note}</p>
       ) : (
         <span aria-hidden="true" className="hidden lg:block" />
       )}
@@ -92,7 +92,7 @@ function Turn({ children, note }: { children: React.ReactNode; note?: React.Reac
 
 function BuyerBubble({ children }: { children: React.ReactNode }) {
   return (
-    <div className="w-fit max-w-[85%] rounded-2xl rounded-tl-md border border-rule bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(19,26,23,0.05)]">
+    <div className="w-fit max-w-[85%] rounded-2xl rounded-tl-md border border-rule bg-paper px-4 py-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
       <p className="font-body text-[13px] leading-relaxed text-ink">{children}</p>
     </div>
   );
@@ -101,7 +101,7 @@ function BuyerBubble({ children }: { children: React.ReactNode }) {
 /** Buyer-side "typing" placeholder, shaped like the bubble it turns into. */
 function Typing() {
   return (
-    <div className="dordam-rise flex w-fit items-center gap-1.5 rounded-2xl rounded-tl-md border border-rule bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(19,26,23,0.05)]">
+    <div className="dordam-rise flex w-fit items-center gap-1.5 rounded-2xl rounded-tl-md border border-rule bg-paper px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
       {[0, 1, 2].map((dot) => (
         <span
           key={dot}
@@ -264,7 +264,7 @@ export function NegotiationThread() {
           </span>
           <div className="min-w-0">
             <p className="truncate font-body text-[12.5px] font-semibold text-ink">Rima Akter</p>
-            <p className="truncate font-body text-[10.5px] text-ink/45">
+            <p className="truncate font-body text-[10.5px] text-ink/65">
               Messenger · Blue Panjabi, L
             </p>
           </div>
@@ -278,7 +278,7 @@ export function NegotiationThread() {
             type="button"
             onClick={() => setPaused((value) => !value)}
             aria-label={paused ? 'Play the demo' : 'Pause the demo'}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rule bg-white/70 px-2.5 py-1 font-body text-[10px] font-semibold tracking-wide text-ink/55 transition hover:border-ink/20 hover:text-ink"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rule bg-paper/80 px-2.5 py-1 font-body text-[10px] font-semibold tracking-wide text-ink/65 transition hover:border-ink/20 hover:text-ink"
           >
             {paused ? (
               <svg viewBox="0 0 10 10" aria-hidden="true" className="size-2 fill-current">
@@ -306,7 +306,7 @@ export function NegotiationThread() {
         ) : null}
 
         {step === Step.DRAFTING ? (
-          <p className="dordam-rise ml-auto font-body text-[11.5px] text-ink/40">
+          <p className="dordam-rise ml-auto font-body text-[11.5px] text-ink/65">
             reading the offer against your floor…
           </p>
         ) : null}
@@ -316,12 +316,12 @@ export function NegotiationThread() {
             <div
               className={
                 sent
-                  ? 'ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-gradient-to-br from-approve-lift to-approve px-4 py-2.5 shadow-[0_4px_12px_-4px_rgba(12,92,61,0.45)] transition-colors duration-300'
-                  : 'ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md border border-dashed border-approve/45 bg-approve/[0.06] px-4 py-2.5 transition-colors duration-300'
+                  ? 'ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md bg-gradient-to-br from-approve-lift to-approve px-4 py-2.5 shadow-[0_4px_12px_-4px_rgba(47,201,138,0.45)] transition-colors duration-300'
+                  : 'ml-auto w-fit max-w-[85%] rounded-2xl rounded-tr-md border border-dashed border-approve/45 bg-approve-soft/60 px-4 py-2.5 transition-colors duration-300'
               }
             >
               <p
-                className={`font-body text-[13px] leading-relaxed ${sent ? 'text-white' : 'text-ink'}`}
+                className={`font-body text-[13px] leading-relaxed ${sent ? 'text-canvas' : 'text-ink'}`}
               >
                 <span className="dordam-numeric">{taka(COUNTER)}</span> possible apu, ekdom last. Kal
                 delivery dite parbo.
@@ -338,7 +338,7 @@ export function NegotiationThread() {
               {sent ? (
                 <span
                   aria-hidden="true"
-                  className="dordam-press relative inline-flex items-center gap-2 rounded-lg bg-gradient-to-b from-approve-lift to-approve px-4 py-2.5 font-body text-[13px] font-semibold text-white shadow-[0_1px_2px_rgba(19,26,23,0.12),0_6px_16px_-6px_rgba(12,92,61,0.55)]"
+                  className="dordam-press relative inline-flex items-center gap-2 rounded-lg bg-gradient-to-b from-approve-lift to-approve px-4 py-2.5 font-body text-[13px] font-semibold text-canvas shadow-[0_1px_2px_rgba(0,0,0,0.12),0_6px_16px_-6px_rgba(47,201,138,0.55)]"
                 >
                   <span className="dordam-ripple absolute inset-0 rounded-lg ring-2 ring-approve/50" />
                   Approve &amp; send
@@ -346,7 +346,7 @@ export function NegotiationThread() {
                 </span>
               ) : (
                 <>
-                  <span className="font-body text-[12px] text-ink/50">
+                  <span className="font-body text-[12px] text-ink/65">
                     Nothing sends on its own.
                   </span>
                   <button
@@ -355,7 +355,7 @@ export function NegotiationThread() {
                       cursor.current = SENT_INDEX;
                       setStep(Step.SENT);
                     }}
-                    className="group inline-flex items-center gap-2 rounded-lg bg-gradient-to-b from-approve-lift to-approve px-4 py-2.5 font-body text-[13px] font-semibold text-white shadow-[0_1px_2px_rgba(19,26,23,0.12),0_6px_16px_-6px_rgba(12,92,61,0.55)] transition hover:brightness-110 motion-safe:duration-200 motion-safe:hover:-translate-y-px"
+                    className="group inline-flex items-center gap-2 rounded-lg bg-gradient-to-b from-approve-lift to-approve px-4 py-2.5 font-body text-[13px] font-semibold text-canvas shadow-[0_1px_2px_rgba(0,0,0,0.12),0_6px_16px_-6px_rgba(47,201,138,0.55)] transition hover:brightness-110 motion-safe:duration-200 motion-safe:hover:-translate-y-px"
                   >
                     Approve &amp; send
                     <span className="transition-transform motion-safe:group-hover:translate-x-0.5">
@@ -386,7 +386,7 @@ export function NegotiationThread() {
             role="separator"
             aria-label={`Your price floor is ${taka(FLOOR)}`}
           >
-            <span className="dordam-numeric whitespace-nowrap font-body text-[10px] font-bold tracking-[0.14em] text-taka uppercase">
+            <span className="dordam-numeric whitespace-nowrap font-body text-[10px] font-bold tracking-[0.14em] text-taka-ink uppercase">
               your floor · {taka(FLOOR)}
             </span>
             <span className="dordam-draw flex-1 border-t border-dashed border-taka/50" />
@@ -395,7 +395,7 @@ export function NegotiationThread() {
 
         {step >= Step.ESCALATED ? (
           <Turn note="you decide this one">
-            <div className="rounded-xl border border-over/25 bg-gradient-to-b from-over/[0.07] to-over/[0.03] px-4 py-3">
+            <div className="rounded-xl border border-over/25 bg-over-soft/60 px-4 py-3">
               <p className="flex items-center gap-2 font-body text-[12px] font-semibold text-over">
                 <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3.5 shrink-0">
                   <circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
