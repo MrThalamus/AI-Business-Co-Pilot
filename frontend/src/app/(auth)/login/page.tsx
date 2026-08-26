@@ -37,10 +37,10 @@ export default function Login() {
 
   return (
     <div className="card" style={{ width: '100%', maxWidth: 420, padding: 28 }}>
-      <div className="brand" style={{ padding: 0, marginBottom: 25 }}>
+      <Link href="/" className="brand" style={{ padding: 0, marginBottom: 25, textDecoration: 'none', color: 'inherit' }}>
         <Logo className="brand-mark" />
-        <div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div>
-      </div>
+        <div><div className="brand-title">SalesPilot</div><div className="brand-sub">AI Business Operations</div></div>
+      </Link>
       <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>Welcome back</h1>
       <p className="muted" style={{ fontSize: 11 }}>Run your business operations from one place.</p>
 

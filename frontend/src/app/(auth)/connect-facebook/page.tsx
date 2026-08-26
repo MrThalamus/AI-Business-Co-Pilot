@@ -33,7 +33,7 @@ export default function ConnectFacebook() {
       <div className="upload-icon" style={{ margin: '0 auto 14px' }}>f</div>
       <h1 style={{ fontSize: 21, margin: 0 }}>Connect your Facebook Page</h1>
       <p className="muted" style={{ fontSize: 11, lineHeight: 1.6, maxWidth: 380, margin: '8px auto 20px' }}>
-        Use secure OAuth. Co-Pilot never asks for or stores your Facebook password, and requests
+        Use secure OAuth. SalesPilot never asks for or stores your Facebook password, and requests
         only the permissions required for enabled features.
       </p>
       <div className="alert green" style={{ textAlign: 'left' }}>

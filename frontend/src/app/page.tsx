@@ -252,7 +252,7 @@ export default function LandingPage() {
           <span className="inline-flex items-center gap-2.5">
             <Logo className="size-5 shrink-0 text-ink" />
             <span className="dordam-display text-[20px] font-semibold whitespace-nowrap text-ink">
-              Sales Pilot
+              SalesPilot
             </span>
           </span>
 
@@ -314,7 +314,7 @@ export default function LandingPage() {
 
         <Reveal delay={140}>
           <p className="mt-6 max-w-xl font-body text-[16px] leading-relaxed text-ink/70 sm:text-[18px]">
-            Sales Pilot drafts the captions, the comment replies, the DM answers, the price counters
+            SalesPilot drafts the captions, the comment replies, the DM answers, the price counters
             and the restock notes — all in your voice, all held until you tap send. The floor under
             every price is enforced in code, not by a model.
           </p>
@@ -513,7 +513,7 @@ export default function LandingPage() {
             An assistant, not an autopilot.
           </h2>
           <p className="mt-4 max-w-xl font-body text-[15px] leading-relaxed text-ink/65">
-            The haggling is the job; everything around it is admin. Sales Pilot takes the admin
+            The haggling is the job; everything around it is admin. SalesPilot takes the admin
             and leaves every decision that costs money with you — enforced three ways.
           </p>
         </Reveal>
@@ -695,7 +695,7 @@ export default function LandingPage() {
               <span className="inline-flex items-center gap-2.5">
                 <Logo className="size-5 shrink-0 text-ink" />
                 <span className="dordam-display text-[19px] font-semibold whitespace-nowrap text-ink">
-                  Sales Pilot
+                  SalesPilot
                 </span>
               </span>
               <p className="mt-3 font-body text-[12.5px] leading-relaxed text-ink/65">
@@ -755,7 +755,7 @@ export default function LandingPage() {
 
           <div className="mt-12 border-t border-rule pt-6">
             <p className="font-body text-[12px] text-ink/65">
-              © {new Date().getFullYear()} Sales Pilot
+              © {new Date().getFullYear()} SalesPilot
             </p>
           </div>
         </div>

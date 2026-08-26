@@ -3,7 +3,7 @@ import { AppProviders } from '@/components/providers/AppProviders';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Sales Pilot | AI Business Operations',
+  title: 'SalesPilot | AI Business Operations',
   description: 'AI operations co-pilot for small online sellers in Bangladesh.',
 };
 

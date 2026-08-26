@@ -10,7 +10,7 @@ import type { FacebookPageOption } from '@/types/api';
 
 const ERROR_MESSAGES: Record<string, string> = {
   denied: 'You declined the Facebook permission request. Nothing was connected.',
-  missing_permission: 'Facebook did not grant one of the permissions Co-Pilot needs. Try again and approve all requested permissions.',
+  missing_permission: 'Facebook did not grant one of the permissions SalesPilot needs. Try again and approve all requested permissions.',
   exchange_failed: 'Facebook could not confirm the connection. Try again.',
   unavailable: 'Facebook connect is not configured on the server right now.',
   expired: 'This connection attempt expired. Start over.',
@@ -83,7 +83,7 @@ export default function FacebookConnectCallback() {
 
   return (
     <div className="content">
-      <PageIntro title="Choose your Facebook Page" description="Pick the Page Co-Pilot should manage. You can change this later." />
+      <PageIntro title="Choose your Facebook Page" description="Pick the Page SalesPilot should manage. You can change this later." />
       <Card className="card-pad">
         {loadError && <div className="alert" style={{ color: '#b91c1c' }}>{loadError}</div>}
         {connectError && <div className="alert" style={{ color: '#b91c1c', marginTop: 10 }}>{connectError}</div>}
@@ -101,7 +101,7 @@ export default function FacebookConnectCallback() {
                 <div className="list-title">{page.name}</div>
                 <div className="list-text">
                   {page.canPublish ? 'Can publish' : 'Publishing not granted'}
-                  {page.alreadyConnectedElsewhere ? ' · Already connected to another Co-Pilot business' : ''}
+                  {page.alreadyConnectedElsewhere ? ' · Already connected to another SalesPilot business' : ''}
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

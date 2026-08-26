@@ -89,7 +89,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="brand">
           <Logo className="brand-mark" />
-          <div><div className="brand-title">Co-Pilot</div><div className="brand-sub">AI Business Operations</div></div>
+          <div><div className="brand-title">SalesPilot</div><div className="brand-sub">AI Business Operations</div></div>
           <button
             type="button"
             className="icon-button sidebar-close"

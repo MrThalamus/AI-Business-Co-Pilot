@@ -19,7 +19,7 @@ const titles: Record<string, string> = {
 
 export default function Topbar({ title }: { title?: string }) {
   const pathname = usePathname();
-  const resolvedTitle = title ?? titles[pathname] ?? "CoPilot";
+  const resolvedTitle = title ?? titles[pathname] ?? "SalesPilot";
 
   return (
     <header className="sticky top-0 z-30 flex h-[76px] items-center border-b border-[#e7e9f0] bg-white/95 px-5 backdrop-blur lg:px-8">

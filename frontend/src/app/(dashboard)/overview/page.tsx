@@ -156,7 +156,7 @@ export default function OverviewPage() {
             <div>
               <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-[#f0f0ff] px-3 py-1.5 text-[11px] font-bold text-[#5557d9]">
                 <Sparkles size={13} />
-                AI Copilot active
+                SalesPilot active
               </div>
               <h2 className="text-2xl font-bold tracking-tight text-[#171b2c] md:text-3xl">
                 {greeting()}, {business?.ownerName ?? "there"}.
@@ -225,7 +225,7 @@ export default function OverviewPage() {
                   <Check size={18} />
                 </div>
                 <p className="mt-3 text-sm font-bold">You&apos;re all caught up.</p>
-                <p className="mt-1 text-xs text-[#8a92a4]">The Copilot is handling the routine work.</p>
+                <p className="mt-1 text-xs text-[#8a92a4]">SalesPilot is handling the routine work.</p>
               </div>
             ) : (
               items.slice(0, 6).map((item) => (
