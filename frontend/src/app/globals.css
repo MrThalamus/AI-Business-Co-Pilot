@@ -183,104 +183,186 @@ button { cursor: pointer; }
   .sidebar-backdrop{ display:block; position:fixed; inset:0; background:rgba(17,24,39,.35); z-index:19; }
 }
 /* ---------------------------------------------------------------------------
-   Dordam public landing page ("/") — its own palette, scoped to .dordam-landing.
-   The signed-in dashboard above keeps the indigo system unchanged; these are
-   written as @theme tokens so the app can adopt them later without rework.
+   The wordmark, in the three brands the palette is built from.
 
-   Every colour maps to a state the product actually has, rather than to a mood:
-   approve = the owner's tap, taka = money in motion, over = below the floor.
+   The stops are variables because the word appears on a near-black ground and
+   on a white one, and each brand needs a different value to stay legible: on
+   white, WhatsApp's #25D366 falls to 1.8:1 and has to drop to its darker
+   #128C7E, while on near-black the reverse is true. Light is the default here
+   because two of the three surfaces it appears on are light.
+   --------------------------------------------------------------------------- */
+:root {
+  --wm-facebook: #1877f2;
+  --wm-instagram: #e1306c;
+  --wm-whatsapp: #128c7e;
+}
+
+.sp-wordmark {
+  background: linear-gradient(
+    96deg,
+    var(--wm-facebook) 4%,
+    var(--wm-instagram) 54%,
+    var(--wm-whatsapp) 96%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Clipping a background to text is universally supported behind the -webkit-
+   prefix, but transparent text with no clip is an invisible brand name, so the
+   unsupported path gets a flat colour instead of a disappearance. */
+@supports not ((background-clip: text) or (-webkit-background-clip: text)) {
+  .sp-wordmark {
+    background: none;
+    color: var(--wm-facebook);
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   SalesPilot public landing page ("/") — its own palette, scoped to .sp-landing.
+   The signed-in dashboard above keeps its light indigo system unchanged; these
+   are written as @theme tokens so the app can adopt them later without rework.
+
+   The page is a dark navy product surface. Hue is not decoration here: indigo /
+   violet is the co-pilot's own voice, green is the owner's approval, amber is
+   money in motion, and rose is a rule being broken. A reader who never reads a
+   caption should still be able to tell an AI draft from a human send from a
+   blocked offer by colour alone.
    --------------------------------------------------------------------------- */
 @theme {
+  /* --- Where the colour comes from ----------------------------------------
+     The product lives inside Facebook, Messenger, Instagram and WhatsApp, so
+     the palette is taken from those three brands rather than invented beside
+     them. Each brand keeps the job it already does in a seller's head:
+
+       Facebook blue   #1877F2  the co-pilot - anything the machine produced
+       WhatsApp green  #25D366  the owner's tap - approved, sent, in stock
+       Instagram       #833AB4 -> #E1306C -> #F77737 -> #FCAF45
+                                the gradient family: content, threads, money
+
+     Every value below is one of those hex codes, or that hex code lifted until
+     it clears 4.5:1 on a near-black ground. Nothing else is introduced. */
+
   /* --- Grounds ------------------------------------------------------------
-     A dark page, warm rather than navy — the blue family is out. canvas is the
-     floor, the two bands are raised zones above it, and paper is the card
-     surface, lifted again at 1.12x so a card still reads as a surface rather
-     than a rectangle drawn on the floor.
+     Near-black carrying Facebook's navy rather than neutral grey: a true #000
+     page makes every shadow disappear and every border shout. Four steps, each
+     roughly 3% lighter than the last, which is the whole elevation vocabulary -
+     canvas is the floor, the two bands are zones raised off it, and paper is
+     the card surface.
 
-     The roles of ink and paper are inverted from a light theme: ink is what you
-     write with, which on a dark page is near-white, and paper is the pane you
-     write it on, which is dark. Every text-ink / bg-paper in the components keeps
-     working because the names describe roles, not lightness. */
-  --color-canvas: #17111a;
-  --color-canvas-cool: #1e1622;
-  --color-canvas-warm: #1f1815;
-  --color-paper: #241c26;
+     ink / paper describe roles, not lightness: ink is what you write with,
+     which on a dark page is near-white, and paper is the pane you write on. */
+  --color-canvas: #050a14;
+  --color-canvas-cool: #071120;
+  --color-canvas-warm: #0c0a1e;
+  --color-paper: #0d1626;
+  --color-paper-lift: #142138;
 
-  --color-ink: #f5ecef;
+  --color-ink: #e9eefa;
 
-  /* --- Jade: the primary and the owner's tap -------------------------------
-     Accents invert too: on a dark ground a colour has to be light to be read, so
-     every hue here is the bright end of its range rather than the deep end. The
-     primary button therefore carries dark text, not white (8.70:1). */
-  --color-deep: #0d2b1e;
-  --color-approve: #2fc98a;
-  --color-approve-lift: #4ee0a4;
-  --color-approve-soft: #1c3a30;
+  /* --- Facebook blue: the co-pilot ----------------------------------------
+     The primary. Everything the machine produces - drafts, classifications,
+     suggestions - carries this hue, and nothing else on the page does. #1877F2
+     itself is kept for gradient bottoms and for fills that sit under near-black
+     text; the lifted pair is what carries text on the dark ground. */
+  --color-primary: #4a9bff;
+  --color-primary-lift: #7db8ff;
+  --color-primary-deep: #1877f2;
+  --color-primary-soft: #0c2547;
 
-  /* --- Gold: money in motion ---------------------------------------------- */
-  --color-taka-ink: #f3c14e;
-  --color-taka: #e8a72c;
-  --color-taka-lift: #ffd166;
-  --color-taka-soft: #3a2e14;
+  /* --- Instagram purple ---------------------------------------------------- */
+  --color-violet: #b06cf2;
+  --color-violet-soft: #1e1436;
 
-  /* --- Rose: below the floor ---------------------------------------------- */
-  --color-over: #ff7b8a;
-  --color-over-soft: #3d1c25;
+  /* --- WhatsApp green: the owner's tap ------------------------------------
+     Reserved for approved, sent, in stock, cleared the floor. Never used as an
+     accent for its own sake, so its presence always means the same thing. */
+  --color-approve: #25d366;
+  --color-approve-lift: #5ce68d;
+  --color-approve-soft: #072a18;
+  --color-deep: #041f12;
+
+  /* --- Instagram orange and yellow: money in motion ----------------------- */
+  --color-taka: #f77737;
+  --color-taka-ink: #fcaf45;
+  --color-taka-lift: #ffd07a;
+  --color-taka-soft: #2c1c0c;
+
+  /* --- Instagram magenta, pushed red: a rule being broken ------------------ */
+  --color-over: #ff4d6d;
+  --color-over-soft: #2e0f1c;
 
   /* --- Module hues ---------------------------------------------------------
-     The same six identities as the light theme, lifted to their bright ends. No
-     blue: coral, purple, magenta, jade, lime, and a mauve neutral for analytics.
-     All clear 6.6:1 or better on every ground. */
-  --color-vermilion: #ff8a5c;
-  --color-purple: #c98cf5;
-  --color-magenta: #f77fc0;
-  --color-olive: #c3d452;
-  --color-charcoal: #c6b8c2;
+     One per module, each still drawn from the same three brands: Facebook's
+     lighter blue, WhatsApp's teal (#128C7E lifted - far enough from the tap
+     green to never be mistaken for an approval), and Instagram's magenta. */
+  --color-sky: #7db8ff;
+  --color-teal: #2ee0c2;
+  --color-pink: #f56ab0;
 
-  /* Hairlines are lighter than the ground on a dark page, not darker. */
-  --color-rule: #392e3d;
-  --color-rule-strong: #52435a;
+  /* Hairlines are lighter than the ground on a dark page, never darker. */
+  --color-rule: #17263c;
+  --color-rule-strong: #26405f;
 
-  --color-pitch: #2a1d2e;
+  --color-pitch: #08132a;
 
-  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
-  /* Noto Sans Bengali is in the stack purely for ৳ (U+09F3) — the Latin faces do
-     not carry it, and without the fallback every price breaks font mid-number.
-     There is no Bengali *copy* on the page; this is one glyph. */
-  --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
+  --font-display: var(--font-inter), system-ui, -apple-system, sans-serif;
+  /* Noto Sans Bengali is in the stack purely for the taka sign (U+09F3) - the
+     Latin faces do not carry it, and without the fallback every price breaks
+     font mid-number. There is no Bengali *copy* on the page; this is one glyph. */
+  --font-body: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
 }
 
 /* The browser paints the overscroll strip — and the area behind a rubber-band pull —
-   from the root element's background, not from .dordam-landing. The landing's ground
+   from the root element's background, not from .sp-landing. The landing's ground
    lives on an inner div, so pulling the page down exposed the shared body colour
    (#f7f8fc, the signed-in dashboard's) as a white bar above the nav.
 
-   Scoped with :has() so it only applies on the route that actually renders the landing;
-   the dashboard keeps its own light ground. color-scheme goes here too, which is what
-   makes the scrollbar and any native control render dark instead of light. */
-html:has(.dordam-landing),
-html:has(.dordam-landing) body {
+   Scoped with :has() so it only applies on the route that actually renders the
+   landing; the dashboard keeps its own light ground. color-scheme goes here too,
+   which is what makes the scrollbar and any native control render dark. */
+html:has(.sp-landing),
+html:has(.sp-landing) body {
   background: var(--color-canvas);
   color-scheme: dark;
 }
 
-.dordam-landing {
+/* The page is one continuous story, so the in-page jumps travel rather than cut —
+   "See how it works" landing you three sections down with no sense of having
+   moved is the one place an instant jump actively costs comprehension. Withdrawn
+   under a reduced-motion preference, where a long smooth scroll is exactly the
+   kind of motion being asked about. */
+html:has(.sp-landing) {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.sp-landing) {
+    scroll-behavior: auto;
+  }
+}
+
+.sp-landing {
   position: relative;
   isolation: isolate;
 
-  /* The three stacks are re-declared here, and this is load-bearing rather than
-     duplication. @theme emits its tokens onto :root, but --font-fraunces and
-     friends are defined by the next/font classes on this element — so a
-     :root-level "var(--font-fraunces), Georgia, serif" resolves against a
-     --font-fraunces that does not exist there, making the whole declaration
-     invalid at computed-value time and silently dropping every heading back to
-     the body default. Declared here the lookup happens on the element that
-     actually carries the font variables, and descendants inherit the resolved
-     value — which is what makes the font-display and font-body utilities work
-     at all. The @theme copies stay: they are what tells Tailwind
-     to generate those utility classes in the first place. */
-  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
-  --font-body: var(--font-plex), var(--font-bengali), system-ui, sans-serif;
+  /* The two stacks are re-declared here, and this is load-bearing rather than
+     duplication. @theme emits its tokens onto :root, but --font-inter is defined
+     by the next/font class on this element — so a :root-level lookup resolves
+     against a variable that does not exist there, making the whole declaration
+     invalid at computed-value time and silently dropping every heading to the
+     body default. Declared here the lookup happens on the element that actually
+     carries the font variables, and descendants inherit the resolved value. The
+     @theme copies stay: they are what tells Tailwind to generate the utilities. */
+  --font-display: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
+
+  --wm-facebook: #4a9bff;
+  --wm-instagram: #f56ab0;
+  --wm-whatsapp: #25d366;
 
   font-family: var(--font-body);
   background: var(--color-canvas);
@@ -288,446 +370,417 @@ html:has(.dordam-landing) body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 
-  /* Elevation is one ramp, tinted with ink rather than pure black — a neutral
-     black shadow over warm paper reads as dirt, not as depth. Each step keeps a
+  /* Elevation is one ramp, tinted navy rather than pure black — a neutral black
+     shadow over a navy ground reads as dirt, not as depth. Each step keeps a
      tight contact shadow plus a wide ambient one, which is what separates a
      lifted surface from a blurred rectangle. */
-  --lift-1: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --lift-1: 0 1px 2px rgba(1, 5, 14, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --lift-2:
-    0 2px 4px rgba(0, 0, 0, 0.45), 0 10px 24px -8px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    0 2px 4px rgba(1, 5, 14, 0.5), 0 10px 26px -10px rgba(1, 5, 14, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.055);
   --lift-3:
-    0 4px 8px rgba(0, 0, 0, 0.5), 0 24px 48px -14px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    0 4px 10px rgba(1, 5, 14, 0.55), 0 26px 56px -18px rgba(1, 5, 14, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.075);
   --lift-4:
-    0 6px 12px rgba(0, 0, 0, 0.5), 0 40px 80px -20px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 8px 16px rgba(1, 5, 14, 0.6), 0 48px 96px -28px rgba(1, 5, 14, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
-/* Two washes and a dot grid, painted once behind everything and pinned to the
-   viewport. Fixed rather than scrolled so the page moves over a still ground —
-   that parallax is what keeps a long pale page from reading as a document. */
-.dordam-landing::before {
+/* One ambient wash, painted once behind everything and pinned to the viewport.
+   Fixed rather than scrolled so the page moves over a still ground — that
+   parallax is most of what keeps a long dark page from reading as a document.
+   Two hue families only, both from the primary: more than that on a near-black
+   ground turns into a lava lamp. */
+.sp-landing::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -2;
   pointer-events: none;
   background:
-    radial-gradient(48rem 30rem at 4% -10%, rgba(255, 138, 92, 0.2), transparent 60%),
-    radial-gradient(40rem 26rem at 96% -6%, rgba(247, 127, 192, 0.17), transparent 58%),
-    radial-gradient(38rem 26rem at 62% 12%, rgba(255, 209, 102, 0.13), transparent 60%),
-    radial-gradient(44rem 30rem at 94% 38%, rgba(201, 140, 245, 0.15), transparent 60%),
-    radial-gradient(42rem 30rem at -4% 62%, rgba(47, 201, 138, 0.16), transparent 58%),
-    radial-gradient(38rem 26rem at 78% 82%, rgba(195, 212, 82, 0.11), transparent 60%),
-    radial-gradient(56rem 38rem at 40% 112%, rgba(232, 167, 44, 0.15), transparent 62%);
+    radial-gradient(52rem 34rem at 18% -12%, rgba(24, 119, 242, 0.24), transparent 62%),
+    radial-gradient(44rem 30rem at 88% -4%, rgba(131, 58, 180, 0.2), transparent 60%),
+    radial-gradient(46rem 32rem at -6% 58%, rgba(225, 48, 108, 0.1), transparent 60%),
+    radial-gradient(50rem 34rem at 104% 78%, rgba(247, 119, 55, 0.09), transparent 62%);
 }
 
-.dordam-landing::after {
+/* A faint grid, masked back to the margins — present where the eye is not, gone
+   from the column where the text actually sits. It states the plan of the page
+   without ever being looked at. */
+.sp-landing::after {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
+  opacity: 0.5;
   pointer-events: none;
-  opacity: 0.55;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
-  background-size: 26px 26px;
-  /* The grid states the plan of the page without ever being looked at, so it is
-     masked to the edges — present in the margins, gone from the column where the
-     text actually sits. */
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
   -webkit-mask-image:
-    radial-gradient(60rem 44rem at 50% 0%, #000, transparent 76%),
-    linear-gradient(90deg, #000 0%, transparent 22%, transparent 78%, #000 100%);
+    radial-gradient(64rem 48rem at 50% 0%, #000, transparent 78%),
+    linear-gradient(90deg, #000 0%, transparent 24%, transparent 76%, #000 100%);
   mask-image:
-    radial-gradient(60rem 44rem at 50% 0%, #000, transparent 76%),
-    linear-gradient(90deg, #000 0%, transparent 22%, transparent 78%, #000 100%);
+    radial-gradient(64rem 48rem at 50% 0%, #000, transparent 78%),
+    linear-gradient(90deg, #000 0%, transparent 24%, transparent 76%, #000 100%);
   -webkit-mask-composite: source-over;
   mask-composite: add;
 }
 
-.dordam-landing :focus-visible {
-  outline: 2px solid var(--color-approve);
+.sp-landing :focus-visible {
+  outline: 2px solid var(--color-primary-lift);
   outline-offset: 3px;
-  border-radius: 4px;
-}
-
-@property --dordam-beam {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes dordam-beam {
-  to {
-    --dordam-beam: 360deg;
-  }
+  border-radius: 6px;
 }
 
 /* --- Surfaces ------------------------------------------------------------ */
 
-/* Every raised surface on the page uses one border technique: two backgrounds,
-   the fill clipped to the padding box and a gradient clipped to the border box.
-   A flat 1px hairline is what made the page read as a wireframe — a real edge
-   catches light unevenly, warm where the amber wash falls and green where the
-   approve wash does, and this is the only way to get that without wrapping every
-   card in an extra element. */
-.dordam-card {
+/* Every raised surface uses one border technique: two backgrounds, the fill
+   clipped to the padding box and a gradient clipped to the border box. A flat
+   1px hairline is what makes a dark page read as a wireframe — a real edge is
+   brightest where the light falls, which here is the top. */
+.sp-card {
   border: 1px solid transparent;
-  /* A top-lit rim rather than a diagonal colour sweep. The old 152deg gradient put one
-     stop on the left edge and another on the right, which is fine on a tall card and
-     falls apart on a wide short one — the FAQ rows read as a frame with mismatched
-     sides and an amber line along the bottom. Light comes from above on this page, so
-     the edge is brightest at the top and fades to almost nothing at the bottom, which
-     is what an actual lit edge does at any aspect ratio. */
+  border-radius: 1rem;
   background:
-    linear-gradient(180deg, #2a2130, rgba(36, 28, 38, 0.96)) padding-box,
+    linear-gradient(180deg, rgba(20, 33, 56, 0.92), rgba(13, 22, 38, 0.88)) padding-box,
     linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.17),
-        rgba(255, 255, 255, 0.07) 32%,
-        rgba(255, 255, 255, 0.035) 68%,
-        rgba(255, 255, 255, 0.025)
+        rgba(255, 255, 255, 0.14),
+        rgba(255, 255, 255, 0.06) 34%,
+        rgba(255, 255, 255, 0.03) 70%,
+        rgba(255, 255, 255, 0.022)
       )
       border-box;
   box-shadow: var(--lift-2);
-  backdrop-filter: blur(8px);
 }
 
-.dordam-card-hover {
+/* Frosting is deliberately confined to the nav (.sp-nav below). Every other
+   surface here is opaque: a backdrop-filter costs a full-surface readback per
+   frame, and the two places this page was reaching for glass — twelve drifting
+   notification cards and seven converging app tiles — are exactly the places
+   where a dozen of those readbacks would be happening at once while they move. */
+
+.sp-card-hover {
   transition:
-    transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-    background 0.4s ease;
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.45s ease;
 }
 
-.dordam-card-hover:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    var(--lift-3),
-    0 0 0 1px color-mix(in srgb, var(--hue, var(--color-approve)) 20%, transparent),
-    0 18px 44px -18px color-mix(in srgb, var(--hue, var(--color-approve)) 55%, transparent);
-  /* Three layers: the pane, a rotating conic that is mostly transparent, and the lit rim
-     underneath. Where the conic is transparent the rim shows through, so the edge stays
-     continuous and one bright segment travels around it. */
+.sp-card-hover:hover {
+  transform: translateY(-3px);
   background:
-    linear-gradient(180deg, #322639, rgba(42, 33, 44, 0.98)) padding-box,
-    conic-gradient(
-        from var(--dordam-beam) at 50% 50%,
-        transparent 0deg,
-        color-mix(in srgb, var(--hue, var(--color-approve)) 80%, white) 26deg,
-        color-mix(in srgb, var(--hue, var(--color-approve)) 60%, transparent) 52deg,
-        transparent 96deg,
-        transparent 360deg
-      )
-      border-box,
+    linear-gradient(180deg, rgba(24, 40, 66, 0.95), rgba(16, 27, 46, 0.9)) padding-box,
     linear-gradient(
         180deg,
-        color-mix(in srgb, var(--hue, var(--color-approve)) 55%, transparent),
-        color-mix(in srgb, var(--hue, var(--color-approve)) 18%, transparent) 38%,
-        rgba(255, 255, 255, 0.05) 75%,
-        rgba(255, 255, 255, 0.03)
+        color-mix(in srgb, var(--hue, var(--color-primary)) 46%, transparent),
+        rgba(255, 255, 255, 0.06) 40%,
+        rgba(255, 255, 255, 0.03) 72%,
+        rgba(255, 255, 255, 0.022)
       )
       border-box;
-  animation: dordam-beam 3.4s linear infinite;
+  box-shadow:
+    var(--lift-3),
+    0 24px 56px -28px color-mix(in srgb, var(--hue, var(--color-primary)) 60%, transparent);
 }
 
-/* The demo pane sits a full step above everything else — it is the argument, so
-   it gets the elevation budget the rest of the page spends on hairlines. */
-.dordam-stage {
+/* The demo panes sit a full step above everything else — they are the argument,
+   so they get the elevation budget the rest of the page spends on hairlines. */
+.sp-stage {
   border: 1px solid transparent;
+  border-radius: 1.25rem;
   background:
-    linear-gradient(180deg, #2e2436, #241c26) padding-box,
+    linear-gradient(180deg, #111c30, #0a1322) padding-box,
     linear-gradient(
         180deg,
-        rgba(47, 201, 138, 0.5),
-        rgba(255, 255, 255, 0.09) 30%,
-        rgba(255, 255, 255, 0.04) 70%,
-        rgba(255, 255, 255, 0.03)
+        rgba(74, 155, 255, 0.42),
+        rgba(255, 255, 255, 0.08) 30%,
+        rgba(255, 255, 255, 0.035) 70%,
+        rgba(255, 255, 255, 0.025)
       )
       border-box;
   box-shadow: var(--lift-4);
 }
 
-/* --- Dynamic corners -----------------------------------------------------
-   Corners are deliberately not a uniform radius. The two on the reading diagonal —
-   top-left where the eye enters a box and bottom-right where it leaves — are drawn
-   wide, and the other two are drawn tight. A page built entirely from equally
-   rounded rectangles reads as a grid of identical pills; this gives every box a
-   direction.
-
-   On hover, or when a disclosure opens, the pair swaps and the shape itself
-   animates over half a second. It runs on the same easing as the lift, so the
-   corner morph and the rise read as one movement rather than two. */
-.dordam-corner {
-  border-radius: 1.3rem 0.4rem 1.3rem 0.4rem;
-  transition: border-radius 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.dordam-corner:hover,
-.dordam-corner[open] {
-  border-radius: 0.4rem 1.3rem 0.4rem 1.3rem;
-}
-
-/* The same idea at chip scale, for the icon wells. These follow their card rather
-   than reacting on their own, so the hue tile and the box it sits in turn together. */
-.dordam-corner-sm {
-  border-radius: 0.85rem 0.3rem 0.85rem 0.3rem;
-  transition: border-radius 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.dordam-corner:hover .dordam-corner-sm,
-.dordam-corner[open] .dordam-corner-sm {
-  border-radius: 0.3rem 0.85rem 0.3rem 0.85rem;
-}
-
-.dordam-corner-xs {
-  border-radius: 0.5rem 0.2rem 0.5rem 0.2rem;
-  transition: border-radius 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* A corner that keeps re-drawing itself is motion, so a reduced-motion preference
-   pins it to the resting shape. */
-@media (prefers-reduced-motion: reduce) {
-  .dordam-corner,
-  .dordam-corner:hover,
-  .dordam-corner[open] {
-    border-radius: 1.3rem 0.4rem 1.3rem 0.4rem;
-  }
-
-  .dordam-corner-sm,
-  .dordam-corner:hover .dordam-corner-sm,
-  .dordam-corner[open] .dordam-corner-sm {
-    border-radius: 0.85rem 0.3rem 0.85rem 0.3rem;
-  }
-
-  .dordam-corner-xs {
-    border-radius: 0.5rem 0.2rem 0.5rem 0.2rem;
-  }
-}
-
-/* An open question is a raised surface, not just taller text — the border warms to the
-   accent and the pane lifts, so the one you opened is obvious in a stack of four. */
-.dordam-faq {
-  transition:
-    box-shadow 0.3s ease,
-    background 0.3s ease;
-}
-
-.dordam-faq[open] {
-  box-shadow: var(--lift-3);
-  background:
-    linear-gradient(180deg, #322639, rgba(42, 33, 44, 0.98)) padding-box,
-    linear-gradient(
-        180deg,
-        rgba(47, 201, 138, 0.75),
-        rgba(47, 201, 138, 0.2) 34%,
-        rgba(255, 255, 255, 0.05) 72%,
-        rgba(255, 255, 255, 0.03)
-      )
-      border-box;
-}
-
-/* A tinted ground for a whole section, so the page has bands instead of one
-   unbroken sheet of paper from the nav to the footer. */
-.dordam-panel {
+/* A tinted ground for a joined block of cells, so a group of three reads as one
+   object with dividers rather than three floating rectangles. */
+.sp-panel {
   border: 1px solid transparent;
   background:
-    linear-gradient(165deg, var(--color-canvas-cool), rgba(48, 38, 52, 0.9) 55%, var(--color-canvas-warm))
+    linear-gradient(165deg, var(--color-canvas-cool), rgba(18, 30, 50, 0.92) 55%, var(--color-canvas-warm))
       padding-box,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05) 40%, rgba(255, 255, 255, 0.025))
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.045) 40%, rgba(255, 255, 255, 0.022))
       border-box;
   box-shadow: var(--lift-1);
 }
 
-/* Section labels. Plain uppercase text was doing the job of a label without ever
+/* Section labels. Plain uppercase text does the job of a label without ever
    looking like one; as a tinted pill it becomes a piece of the palette and gives
    each section a coloured anchor to open on. */
-.dordam-eyebrow {
+.sp-eyebrow {
   display: inline-flex;
   align-items: center;
+  gap: 0.45rem;
   border-radius: 999px;
-  padding: 0.3rem 0.72rem;
+  padding: 0.32rem 0.75rem;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  background: linear-gradient(180deg, rgba(47, 201, 138, 0.2), rgba(47, 201, 138, 0.06));
-  box-shadow:
-    inset 0 0 0 1px rgba(47, 201, 138, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  color: var(--color-approve);
-}
-
-.dordam-eyebrow-taka {
-  background: linear-gradient(180deg, rgba(255, 209, 102, 0.2), rgba(232, 167, 44, 0.06));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 209, 102, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  color: var(--color-taka-ink);
-}
-
-/* The closing panel. A dark block on a pale page needs an edge or it reads as a hole
-   punched in the paper, so it carries a warm ring and a lifted shadow of its own. */
-.dordam-pitch {
-  background:
-    linear-gradient(165deg, #3a2942, var(--color-pitch) 55%, #1b1220) padding-box,
-    linear-gradient(180deg, rgba(47, 201, 138, 0.55), rgba(255, 209, 102, 0.22) 30%, rgba(255, 255, 255, 0.07) 70%, rgba(255, 255, 255, 0.04))
-      border-box;
-  border: 1px solid transparent;
-  box-shadow:
-    0 2px 6px rgba(37, 26, 30, 0.14),
-    0 40px 80px -24px rgba(8, 48, 31, 0.55);
-}
-
-/* Section bands. The page was one unbroken sheet of paper from the nav to the
-   footer, which is most of what made it read as flat — nothing told the eye where
-   one argument ended and the next began. Each band is a tinted ground that fades
-   in and out at its edges rather than butting against a hard line, and all of them
-   stay translucent so the fixed mesh behind the page still shows through.
-
-   Cool for the "what it does / how you stay in charge" zone, warm for the "proof
-   and questions" zone: two grounds, so the page has three movements instead of one.
-   Both sit within two percent of paper — a band should be felt, not noticed. */
-.dordam-band-cool {
   background: linear-gradient(
     180deg,
-    rgba(30, 22, 34, 0),
-    rgba(30, 22, 34, 0.95) 8%,
-    rgba(33, 24, 37, 0.95) 92%,
-    rgba(30, 22, 34, 0)
+    color-mix(in srgb, var(--hue, var(--color-primary)) 20%, transparent),
+    color-mix(in srgb, var(--hue, var(--color-primary)) 6%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-primary)) 32%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: var(--hue, var(--color-primary));
+}
+
+/* The closing panel. A lit block at the end of a dark page, ringed rather than
+   glowing — the ring is what stops it reading as a hole punched in the ground. */
+.sp-pitch {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(165deg, #0f2444, var(--color-pitch) 58%, #060d1c) padding-box,
+    linear-gradient(
+        180deg,
+        rgba(74, 155, 255, 0.5),
+        rgba(176, 108, 242, 0.2) 32%,
+        rgba(255, 255, 255, 0.06) 72%,
+        rgba(255, 255, 255, 0.035)
+      )
+      border-box;
+  box-shadow:
+    0 2px 8px rgba(1, 5, 14, 0.5),
+    0 48px 96px -32px rgba(74, 155, 255, 0.35);
+}
+
+/* Section bands. Without them the page is one unbroken sheet from the nav to the
+   footer, which is most of what makes a long page read as flat — nothing tells
+   the eye where one argument ends and the next begins. Each band fades in and
+   out at its edges rather than butting against a hard line, and both stay
+   translucent so the fixed wash behind the page still shows through. */
+.sp-band-cool {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 17, 32, 0),
+    rgba(7, 17, 32, 0.92) 7%,
+    rgba(9, 19, 35, 0.92) 93%,
+    rgba(7, 17, 32, 0)
   );
 }
 
-.dordam-band-warm {
+.sp-band-deep {
   background: linear-gradient(
     180deg,
-    rgba(31, 24, 21, 0),
-    rgba(31, 24, 21, 0.94) 8%,
-    rgba(34, 26, 22, 0.94) 92%,
-    rgba(31, 24, 21, 0)
+    rgba(3, 7, 16, 0),
+    rgba(3, 7, 16, 0.94) 7%,
+    rgba(4, 8, 18, 0.94) 93%,
+    rgba(3, 7, 16, 0)
   );
 }
 
 /* The footer closes the page, so it gets a solid ground rather than a fading one. */
-.dordam-band-foot {
-  background: linear-gradient(180deg, rgba(30, 22, 34, 0.95), rgba(20, 15, 23, 0.99));
+.sp-band-foot {
+  background: linear-gradient(180deg, rgba(7, 15, 28, 0.96), rgba(3, 7, 15, 0.99));
 }
 
-/* The icon chips: modules, loop markers, guarantees. A tinted well rather than a
-   flat square — ring, gradient and an inner top highlight, so it reads as a
-   pressed tile with the accent glowing out of it. */
-.dordam-tile {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--hue, var(--color-approve)) 22%, transparent), color-mix(in srgb, var(--hue, var(--color-approve)) 8%, transparent) 70%);
+/* The icon chips. A tinted well rather than a flat square — ring, gradient and
+   an inner top highlight, so it reads as a pressed tile with the accent glowing
+   out of it. Every hue below is set through one custom property, which is also
+   what the card hover and the eyebrow read. */
+.sp-tile {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 24%, transparent),
+    color-mix(in srgb, var(--hue, var(--color-primary)) 7%, transparent) 72%
+  );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-approve)) 38%, transparent),
-    0 4px 10px -6px color-mix(in srgb, var(--hue, var(--color-approve)) 55%, transparent);
-  color: var(--hue, var(--color-approve));
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-primary)) 34%, transparent),
+    0 6px 14px -8px color-mix(in srgb, var(--hue, var(--color-primary)) 60%, transparent);
+  color: var(--hue, var(--color-primary));
 }
 
-.dordam-tile-clay { --hue: var(--color-vermilion); }
-.dordam-tile-teal { --hue: var(--color-purple); }
-.dordam-tile-indigo { --hue: var(--color-magenta); }
-.dordam-tile-plum { --hue: var(--color-olive); }
-.dordam-tile-taka2 { --hue: var(--color-charcoal); }
+.hue-blue { --hue: var(--color-primary); }
+.hue-violet { --hue: var(--color-violet); }
+.hue-sky { --hue: var(--color-sky); }
+.hue-amber { --hue: var(--color-taka-ink); }
+.hue-teal { --hue: var(--color-teal); }
+.hue-pink { --hue: var(--color-pink); }
+.hue-green { --hue: var(--color-approve); }
+.hue-rose { --hue: var(--color-over); }
 
-.dordam-tile-taka {
-  background: linear-gradient(160deg, rgba(255, 209, 102, 0.22), rgba(232, 167, 44, 0.08) 70%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    inset 0 0 0 1px rgba(255, 209, 102, 0.38),
-    0 4px 10px -6px rgba(255, 209, 102, 0.35);
-  color: var(--color-taka-ink);
-}
+/* --- Controls ------------------------------------------------------------ */
 
-/* Primary action. The inner top highlight is what stops a flat green rectangle
-   from looking like a disabled state, and the glow is tinted with the button's
-   own colour rather than black. */
-.dordam-cta {
-  background: linear-gradient(180deg, var(--color-approve-lift), var(--color-approve) 70%);
+/* Primary action. The inner top highlight is what stops a flat indigo rectangle
+   from looking like a disabled state, and the ambient glow is tinted with the
+   button's own colour rather than black. */
+.sp-cta {
+  background: linear-gradient(180deg, var(--color-primary-lift), var(--color-primary) 72%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    inset 0 0 0 1px rgba(47, 201, 138, 0.9),
-    0 2px 6px rgba(0, 0, 0, 0.45),
-    0 12px 30px -10px rgba(47, 201, 138, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 0 0 1px rgba(74, 155, 255, 0.9),
+    0 2px 6px rgba(1, 5, 14, 0.5),
+    0 14px 34px -12px rgba(74, 155, 255, 0.6);
   transition:
     transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.25s ease,
     filter 0.2s ease;
 }
 
-.dordam-cta:hover {
-  filter: brightness(1.08);
+.sp-cta:hover {
+  filter: brightness(1.07);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 0 1px rgba(78, 224, 164, 0.95),
-    0 2px 6px rgba(0, 0, 0, 0.5),
-    0 20px 44px -12px rgba(47, 201, 138, 0.7);
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(125, 184, 255, 0.95),
+    0 2px 6px rgba(1, 5, 14, 0.55),
+    0 22px 48px -14px rgba(74, 155, 255, 0.75);
 }
 
 /* Secondary action — same geometry, no fill, so the pair reads as one control. */
-.dordam-cta-ghost {
+.sp-cta-ghost {
   border: 1px solid transparent;
   background:
-    linear-gradient(180deg, rgba(52, 41, 57, 0.9), rgba(40, 31, 44, 0.8)) padding-box,
-    linear-gradient(180deg, rgba(245, 236, 239, 0.24), rgba(245, 236, 239, 0.1)) border-box;
+    linear-gradient(180deg, rgba(24, 40, 66, 0.9), rgba(14, 24, 42, 0.82)) padding-box,
+    linear-gradient(180deg, rgba(234, 238, 251, 0.22), rgba(234, 238, 251, 0.09)) border-box;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 2px 6px rgba(0, 0, 0, 0.4);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(1, 5, 14, 0.45);
   transition:
     transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.25s ease,
     background 0.25s ease;
 }
 
-.dordam-cta-ghost:hover {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 6px 16px -8px rgba(37, 26, 30, 0.25);
+.sp-cta-ghost:hover {
   background:
-    linear-gradient(180deg, rgba(62, 49, 68, 0.95), rgba(48, 38, 53, 0.88)) padding-box,
-    linear-gradient(180deg, rgba(47, 201, 138, 0.55), rgba(47, 201, 138, 0.25)) border-box;
+    linear-gradient(180deg, rgba(30, 50, 80, 0.95), rgba(20, 34, 58, 0.88)) padding-box,
+    linear-gradient(180deg, rgba(74, 155, 255, 0.6), rgba(74, 155, 255, 0.24)) border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 22px -12px rgba(74, 155, 255, 0.5);
 }
 
-/* Border variants of the fading rule, for the many places a divider is a border
-   on the element itself rather than a standalone <hr>. border-image is what lets
-   a border carry a gradient at all. */
-.dordam-rule-top {
+/* --- Form controls -------------------------------------------------------
+   Used by the sign-in, register and connect screens, which share this page's
+   ground rather than the signed-in app's light one: they sit between the
+   landing and the dashboard, and a visitor who taps "Start free" should not
+   watch the site change colour underneath them mid-signup.
+
+   A field is drawn as a well rather than a raised box - inset shadow, no lift -
+   so it reads as somewhere to put something on a surface that is itself already
+   raised. Focus swaps the ring to the primary and widens it; that ring is the
+   only focus affordance, so it has to be unmistakable at a glance. */
+.sp-label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--color-ink) 68%, transparent);
+}
+
+.sp-input {
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid var(--color-rule-strong);
+  background: rgba(5, 10, 20, 0.55);
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--color-ink);
+  box-shadow: inset 0 1px 2px rgba(1, 5, 14, 0.55);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
+}
+
+.sp-input::placeholder {
+  color: color-mix(in srgb, var(--color-ink) 34%, transparent);
+}
+
+.sp-input:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-rule-strong));
+}
+
+.sp-input:focus {
+  /* Replaces the global focus ring rather than stacking with it: two rings on
+     one control is noise, and this one is tighter to the field. */
+  outline: none;
+  border-color: var(--color-primary);
+  background: rgba(12, 37, 71, 0.4);
+  box-shadow:
+    inset 0 1px 2px rgba(1, 5, 14, 0.5),
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+/* A refusal from the server. Rose, ringed, and never the only signal - the
+   message itself always says what to do next. */
+.sp-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  border-radius: 0.625rem;
+  padding: 0.7rem 0.8rem;
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: color-mix(in srgb, var(--color-over) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-over) 28%, transparent);
+  color: color-mix(in srgb, var(--color-ink) 88%, transparent);
+}
+
+/* --- Rules --------------------------------------------------------------- */
+
+/* Border variants of a fading divider, for the many places a rule is a border on
+   the element itself rather than a standalone <hr>. border-image is what lets a
+   border carry a gradient at all. */
+.sp-rule-top {
   border-top: 1px solid transparent;
   border-image: linear-gradient(
       90deg,
       transparent,
-      rgba(47, 201, 138, 0.4) 14%,
+      rgba(74, 155, 255, 0.35) 16%,
       var(--color-rule-strong) 50%,
-      rgba(255, 209, 102, 0.36) 86%,
+      rgba(176, 108, 242, 0.3) 84%,
       transparent
     )
     1;
 }
 
-.dordam-rule-y {
+.sp-rule-y {
   border-top: 1px solid transparent;
   border-bottom: 1px solid transparent;
   border-image: linear-gradient(
       90deg,
       transparent,
-      rgba(47, 201, 138, 0.4) 14%,
+      rgba(74, 155, 255, 0.35) 16%,
       var(--color-rule-strong) 50%,
-      rgba(255, 209, 102, 0.36) 86%,
+      rgba(176, 108, 242, 0.3) 84%,
       transparent
     )
     1;
 }
 
-/* Grid hairlines between cells of a joined block (the rules strip, the three
-   guarantees). Same idea as .dordam-rule but as the gap fill. */
-.dordam-grid-lines {
-  background: linear-gradient(150deg, rgba(47, 201, 138, 0.35), var(--color-rule-strong) 50%, rgba(255, 209, 102, 0.32));
+/* Hairlines between cells of a joined block. Same idea, as the gap fill. */
+.sp-grid-lines {
+  background: linear-gradient(
+    150deg,
+    rgba(74, 155, 255, 0.3),
+    var(--color-rule-strong) 50%,
+    rgba(176, 108, 242, 0.26)
+  );
 }
 
 /* Nav is transparent over the hero and only becomes a bar once the page has
    moved under it, so the top of the page opens on the headline, not on chrome. */
-.dordam-nav {
+.sp-nav {
   transition:
     background-color 0.3s ease,
     border-color 0.3s ease,
@@ -735,51 +788,48 @@ html:has(.dordam-landing) body {
   border-bottom: 1px solid transparent;
 }
 
-.dordam-nav[data-stuck="true"] {
-  background: rgba(23, 17, 26, 0.86);
-  backdrop-filter: blur(16px) saturate(1.6);
-  border-image: linear-gradient(
-      90deg,
-      transparent,
-      rgba(47, 201, 138, 0.4),
-      rgba(255, 209, 102, 0.34),
-      transparent
-    )
-    1;
-  box-shadow: 0 1px 24px -10px rgba(37, 26, 30, 0.3);
+.sp-nav[data-stuck="true"] {
+  background: rgba(5, 10, 20, 0.82);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  border-bottom-color: var(--color-rule);
+  box-shadow: 0 1px 30px -12px rgba(1, 5, 14, 0.9);
 }
 
 /* --- Type ---------------------------------------------------------------- */
 
-.dordam-display {
+/* Display type is the body face at a tighter track. On a grotesque this is what
+   separates a headline from large body text — optical tracking has to come down
+   as size goes up or a 60px line reads as loose.
+
+   Line height is deliberately *not* set here. Everything in this file sits
+   outside Tailwind's layers, so an unlayered declaration beats any layered
+   utility no matter what the markup asks for — a line-height here would silently
+   win over every leading-* on the page. Tracking is safe to keep because it is
+   meant to be uniform; leading is not, so it stays with the heading. */
+.sp-display {
   font-family: var(--font-display);
-  letter-spacing: -0.022em;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 
-/* The phrase the whole page turns on. A hand-drawn underline rather than a
-   highlighter block — it marks the words without shouting over them. */
-.dordam-mark {
-  position: relative;
-  white-space: nowrap;
-  color: var(--color-approve);
+/* The phrase the whole page turns on. Gradient text rather than a flat accent —
+   used once per section at most, never on body copy. */
+.sp-grad {
+  /* Facebook blue into Instagram purple into Instagram magenta - the three
+     channels the product runs on, read left to right. WhatsApp green is
+     deliberately absent: it means "you approved this" everywhere else on the
+     page, and a headline is not something anyone approved. */
+  background: linear-gradient(100deg, var(--color-primary-lift), var(--color-violet) 52%, var(--color-pink));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-.dordam-mark::after {
-  content: "";
-  position: absolute;
-  left: -0.06em;
-  right: -0.06em;
-  bottom: -0.02em;
-  height: 0.32em;
-  z-index: -1;
-  border-radius: 0.18em;
-  background: linear-gradient(105deg, rgba(47, 201, 138, 0.28), rgba(255, 209, 102, 0.2));
-}
-
-/* Tabular figures everywhere a price appears, so ৳950 and ৳800 stay the same
-   width and the floor line reads as a comparison instead of a wobble. */
-.dordam-numeric {
+/* Tabular figures everywhere a price or a count appears, so ৳1,850 and ৳1,650
+   stay the same width and a comparison reads as a comparison, not a wobble. */
+.sp-numeric {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -788,178 +838,437 @@ html:has(.dordam-landing) body {
 
 /* Scroll-reveal. Deliberately short travel on a long ease: the page should
    settle as you arrive at it, not slide in and announce itself. */
-.dordam-reveal {
+.sp-reveal {
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(18px);
 }
 
-/* Without JavaScript the observer never runs and nothing would ever be released
-   from opacity 0, so the hiding itself is withdrawn instead. */
+/* Without JavaScript the observer never runs and nothing would be released from
+   opacity 0, so the hiding itself is withdrawn instead. */
 @media (scripting: none) {
-  .dordam-reveal {
+  .sp-reveal {
     opacity: 1;
     transform: none;
   }
 }
 
-.dordam-reveal[data-shown="true"] {
+.sp-reveal[data-shown="true"] {
   opacity: 1;
   transform: none;
   transition:
-    opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: var(--reveal-delay, 0ms);
 }
 
-@keyframes dordam-pulse {
+@keyframes sp-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.8); }
+  50% { opacity: 0.35; transform: scale(0.78); }
 }
 
-.dordam-pulse {
-  animation: dordam-pulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+.sp-pulse {
+  animation: sp-pulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* Draws the floor line across the thread left to right as the escalation
-   appears, so the boundary reads as something being applied, not as trim. */
-@keyframes dordam-draw {
+/* An element arriving. Used for every message bubble, pipeline node and queue
+   row on the page, so everything that appears appears the same way. */
+@keyframes sp-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.sp-rise {
+  animation: sp-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+@keyframes sp-pop {
+  0% { opacity: 0; transform: scale(0.86); }
+  60% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.sp-pop {
+  animation: sp-pop 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+/* Draws a line across a demo left to right, so a boundary reads as something
+   being applied rather than as trim that was always there. */
+@keyframes sp-draw {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
 
-.dordam-draw {
+.sp-draw {
   transform-origin: left center;
-  animation: dordam-draw 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: sp-draw 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Buyer "typing" dots. Three staggered copies of one keyframe — the stagger comes
    from animation-delay on each dot, not from three separate animations. */
-@keyframes dordam-typing {
+@keyframes sp-typing {
   0%, 65%, 100% { opacity: 0.28; transform: translateY(0); }
   32% { opacity: 1; transform: translateY(-3px); }
 }
 
-.dordam-typing-dot {
-  animation: dordam-typing 1.25s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+.sp-typing-dot {
+  animation: sp-typing 1.25s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* The approval beat. The demo plays itself, so the send has to be visibly *pressed*
-   rather than silently turning green — otherwise the animation would be showing a
-   message going out on its own, which is the exact opposite of what the page claims.
-   A ring expanding out of the button reads as a tap that just landed. */
-@keyframes dordam-ripple {
-  from { opacity: 0.5; transform: scale(0.72); }
-  to { opacity: 0; transform: scale(1.75); }
+/* The approval beat. Every demo on this page that sends something has to show the
+   send being *pressed* rather than silently turning green — otherwise the loop
+   would be demonstrating a message going out on its own, which is the exact
+   opposite of what the page claims. A ring expanding out of the button reads as
+   a tap that just landed. */
+@keyframes sp-ripple {
+  from { opacity: 0.55; transform: scale(0.72); }
+  to { opacity: 0; transform: scale(1.8); }
 }
 
-.dordam-ripple {
-  animation: dordam-ripple 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+.sp-ripple {
+  animation: sp-ripple 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes dordam-press {
+@keyframes sp-press {
   0% { transform: scale(1); }
   38% { transform: scale(0.955); }
   100% { transform: scale(1); }
 }
 
-.dordam-press {
-  animation: dordam-press 0.42s cubic-bezier(0.4, 0, 0.2, 1) both;
+.sp-press {
+  animation: sp-press 0.42s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
-@keyframes dordam-rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
+/* Free-floating notification cards in the problem section. Tiny amplitude and
+   long periods, each card offset — the point is that the pile is never quite
+   still, not that anything is bouncing. */
+@keyframes sp-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
 }
 
-.dordam-rise {
-  animation: dordam-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: var(--rise-delay, 0ms);
+.sp-float {
+  animation: sp-float var(--float-dur, 6s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0ms);
+}
+
+/* A skeleton block filling in — used while a caption or a classification is
+   being "generated", so the wait has a shape instead of a spinner. */
+@keyframes sp-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.sp-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(74, 155, 255, 0.06) 0%,
+    rgba(74, 155, 255, 0.22) 50%,
+    rgba(74, 155, 255, 0.06) 100%
+  );
+  background-size: 200% 100%;
+  animation: sp-shimmer 1.4s linear infinite;
+}
+
+/* Flow along a connector: a dashed line whose dashes travel, so a pipeline reads
+   as carrying something rather than as boxes joined by sticks. */
+@keyframes sp-flow {
+  to { background-position: 12px 0, 0 12px; }
+}
+
+.sp-flow-x {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 70%, transparent) 50%,
+    transparent 50%
+  );
+  background-size: 12px 1px;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  animation: sp-flow-x 0.9s linear infinite;
+}
+
+@keyframes sp-flow-x {
+  to { background-position: 12px 0; }
+}
+
+.sp-flow-y {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 70%, transparent) 50%,
+    transparent 50%
+  );
+  background-size: 1px 12px;
+  background-repeat: repeat-y;
+  background-position: 0 0;
+  animation: sp-flow-y 0.9s linear infinite;
+}
+
+@keyframes sp-flow-y {
+  to { background-position: 0 12px; }
 }
 
 /* --- Counting figures ----------------------------------------------------- */
 
-/* One cell per digit, emulating a tabular figure set.
-   Fraunces has no `tnum` feature — asking for font-variant-numeric: tabular-nums on it
-   is accepted by the browser and changes nothing, which is measurable: "111" sets 36.55px
-   against "888" at 48.14px with tnum requested. Its digits run from 0.469em ("1") to
-   0.675em ("0"), so a counter ticking through values shimmers sideways on almost every
-   frame. Boxing each digit at the width of the widest one and centring it in that box is
-   what a real tabular set does, and it holds regardless of what the font ships. */
-.dordam-digit {
+/* One cell per digit, emulating a tabular figure set. Boxing each digit at the
+   width of the widest one and centring it is what a real tabular set does, and
+   it holds regardless of what features the loaded font actually ships. */
+.sp-digit {
   display: inline-block;
-  width: 0.68em;
+  width: 0.62em;
   text-align: center;
 }
 
-/* --- The day-loop rail --------------------------------------------------- */
+/* --- The scroll rail ------------------------------------------------------ */
 
-/* The charged length of the rail. The gradient is painted over the full height and
-   then masked back to whatever has been reached, so the colour ramp stays anchored
-   to the whole day rather than being squeezed into the drawn portion. The last few
-   pixels fade rather than cutting, which is what makes it read as a charge running
-   down a wire instead of a bar filling up. */
-.dordam-rail-fill {
+/* The charged length of the story rail. The gradient is painted over the full
+   height and then masked back to whatever has been reached, so the colour ramp
+   stays anchored to the whole story rather than being squeezed into the drawn
+   portion. The last few pixels fade rather than cutting, which is what makes it
+   read as a charge running down a wire instead of a bar filling up. */
+.sp-rail-fill {
   --reach: calc(var(--loop-progress, 0) * 100%);
   -webkit-mask-image: linear-gradient(
     to bottom,
-    #000 calc(var(--reach) - 7px),
+    #000 calc(var(--reach) - 8px),
     transparent var(--reach)
   );
   mask-image: linear-gradient(
     to bottom,
-    #000 calc(var(--reach) - 7px),
+    #000 calc(var(--reach) - 8px),
     transparent var(--reach)
   );
 }
 
-/* The leading edge. Sits exactly where the mask ends and carries the only glow on the
-   page, because it is the one thing here that is meant to read as live. */
-.dordam-rail-head {
+/* The leading edge. Sits exactly where the mask ends and carries the only glow on
+   the page, because it is the one thing here meant to read as live. */
+.sp-rail-head {
   top: calc(22px + var(--loop-progress, 0) * (100% - 44px));
   box-shadow:
-    0 0 0 3px rgba(47, 201, 138, 0.22),
-    0 0 16px 4px rgba(78, 224, 164, 0.75);
-  animation: dordam-head 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    0 0 0 3px rgba(74, 155, 255, 0.2),
+    0 0 18px 5px rgba(125, 184, 255, 0.7);
+  animation: sp-head 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-@keyframes dordam-head {
+@keyframes sp-head {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
+  50% { opacity: 0.5; }
 }
 
-/* Without JavaScript the scroll listener never runs and the rail would sit at zero
-   with every moment greyed out, so the connection is simply shown as already made. */
+/* Without JavaScript the scroll listener never runs and the rail would sit at
+   zero with every step greyed out, so the connection is simply shown as made. */
 @media (scripting: none) {
-  .dordam-rail-fill {
+  .sp-rail-fill {
     -webkit-mask-image: none;
     mask-image: none;
   }
 
-  .dordam-rail-head {
+  .sp-rail-head {
     display: none;
   }
 }
 
+/* --- Reduced motion ------------------------------------------------------- */
+
 /* Everything above is ornament on a page that already reads without it, so a
-   reduced-motion preference simply switches it off — and the revealed state is
-   forced on, since an element that animates in must never be left invisible
-   once its animation is taken away. */
+   reduced-motion preference switches it off — and the revealed state is forced
+   on, since an element that animates in must never be left invisible once its
+   animation is taken away. */
 @media (prefers-reduced-motion: reduce) {
-  .dordam-landing *,
-  .dordam-landing *::before,
-  .dordam-landing *::after {
+  .sp-landing *,
+  .sp-landing *::before,
+  .sp-landing *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 
-  .dordam-reveal {
+  .sp-reveal {
     opacity: 1;
     transform: none;
   }
 
-  .dordam-card-hover:hover {
+  .sp-card-hover:hover,
+  .sp-float {
     transform: none;
-    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Sign in / register / connect — the same design system on a light ground.
+
+   These screens sit between the landing page and the signed-in app, and the app
+   is light, so this is where the switch happens: one change of ground, at the
+   point where marketing ends and the product begins, rather than a dark detour
+   in the middle of signing up.
+
+   Almost nothing is re-authored. Tailwind compiles `text-ink` to
+   `var(--color-ink)`, so redefining the tokens on this one element re-themes
+   every utility underneath it. Only the handful of component classes that paint
+   an explicit dark fill — the card, the field, the buttons — need a light twin,
+   and they are the only rules below.
+
+   The three brands survive the switch, but not at the same values: on white,
+   WhatsApp green needs its darker #128C7E, Instagram's magenta holds at #E1306C,
+   and Facebook blue needs a deeper stop for anything set as text.
+   --------------------------------------------------------------------------- */
+.sp-auth {
+  --color-canvas: #f5f8fd;
+  --color-canvas-cool: #eef3fb;
+  --color-canvas-warm: #f7f4fd;
+  --color-paper: #ffffff;
+  --color-paper-lift: #f2f6fc;
+
+  --color-ink: #0d1526;
+
+  /* primary is the fill, deep is the same blue pushed until it carries as text
+     on white (6.1:1). Utilities that set colour use deep; fills use primary. */
+  --color-primary: #1877f2;
+  --color-primary-lift: #4a9bff;
+  --color-primary-deep: #0c56ba;
+  --color-primary-soft: #e8f1ff;
+
+  --color-violet: #833ab4;
+  --color-violet-soft: #f4ebfc;
+
+  --color-approve: #128c7e;
+  --color-approve-lift: #25d366;
+  --color-approve-soft: #e3f7ef;
+
+  --color-taka: #c2410c;
+  --color-taka-ink: #a8560a;
+  --color-taka-lift: #f77737;
+  --color-taka-soft: #fff3e6;
+
+  --color-over: #d92a63;
+  --color-over-soft: #fdebf2;
+
+  --color-sky: #1568d8;
+  --color-teal: #0f8f80;
+  --color-pink: #c13584;
+
+  --color-rule: #e4e9f4;
+  --color-rule-strong: #ccd6e9;
+
+  /* Elevation inverts with the ground: on a light surface depth comes from a
+     soft, cool, very low-alpha shadow, not from the near-opaque black the dark
+     theme uses. Same four steps, an order of magnitude lighter. */
+  --lift-1: 0 1px 2px rgba(13, 21, 38, 0.05);
+  --lift-2: 0 1px 2px rgba(13, 21, 38, 0.05), 0 8px 24px -12px rgba(13, 21, 38, 0.14);
+  --lift-3: 0 2px 4px rgba(13, 21, 38, 0.06), 0 18px 40px -16px rgba(13, 21, 38, 0.18);
+  --lift-4: 0 4px 8px rgba(13, 21, 38, 0.07), 0 32px 64px -24px rgba(13, 21, 38, 0.22);
+
+  font-family: var(--font-body);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* One wash, far weaker than the landing's: on a light ground the same alphas
+   read as a stain rather than as atmosphere. */
+.sp-auth::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(46rem 30rem at 12% -14%, rgba(24, 119, 242, 0.1), transparent 62%),
+    radial-gradient(38rem 26rem at 92% 4%, rgba(131, 58, 180, 0.07), transparent 60%),
+    radial-gradient(44rem 30rem at 78% 104%, rgba(18, 140, 126, 0.06), transparent 62%);
+}
+
+.sp-auth :focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.sp-auth .sp-card {
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper);
+  box-shadow: var(--lift-2);
+}
+
+.sp-auth .sp-input {
+  border-color: var(--color-rule-strong);
+  background: #fff;
+  box-shadow: inset 0 1px 2px rgba(13, 21, 38, 0.04);
+}
+
+.sp-auth .sp-input::placeholder {
+  color: color-mix(in srgb, var(--color-ink) 38%, transparent);
+}
+
+.sp-auth .sp-input:focus {
+  background: #fff;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+/* The button carries white text, so the blue underneath it has to be dark
+   enough to hold it: this ramp sits at 5.6:1 at its lightest point rather than
+   the 2.6:1 the landing's lifted blue would give on a white page. */
+.sp-auth .sp-cta {
+  background: linear-gradient(180deg, #1b71e8, #0d51ac 78%);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(13, 21, 38, 0.14),
+    0 10px 24px -10px rgba(24, 119, 242, 0.45);
+}
+
+.sp-auth .sp-cta:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 2px rgba(13, 21, 38, 0.16),
+    0 16px 34px -12px rgba(24, 119, 242, 0.55);
+}
+
+.sp-auth .sp-cta-ghost {
+  border: 1px solid var(--color-rule-strong);
+  background: #fff;
+  box-shadow: var(--lift-1);
+}
+
+.sp-auth .sp-cta-ghost:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-rule-strong));
+  background: var(--color-primary-soft);
+  box-shadow: var(--lift-1);
+}
+
+.sp-auth .sp-rule-top {
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(
+      90deg,
+      transparent,
+      rgba(24, 119, 242, 0.3) 16%,
+      var(--color-rule-strong) 50%,
+      rgba(131, 58, 180, 0.26) 84%,
+      transparent
+    )
+    1;
+}
+
+/* The tile's inner white highlight is invisible on a white card and its ring is
+   too faint, so both are retuned rather than inherited. */
+.sp-auth .sp-tile {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 16%, transparent),
+    color-mix(in srgb, var(--hue, var(--color-primary)) 6%, transparent) 72%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-primary)) 26%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-auth *,
+  .sp-auth *::before,
+  .sp-auth *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
   }
 }

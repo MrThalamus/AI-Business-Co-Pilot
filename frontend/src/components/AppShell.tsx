@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
+import { Wordmark } from '@/components/Wordmark';
 import * as integrationsApi from '@/lib/api/integrations';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
@@ -89,7 +90,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <aside className={`sidebar ${isMenuOpen ? 'open' : ''}`}>
         <div className="brand">
           <Logo className="brand-mark" />
-          <div><div className="brand-title">SalesPilot</div><div className="brand-sub">AI Business Operations</div></div>
+          <div><div className="brand-title"><Wordmark /></div><div className="brand-sub">AI Business Operations</div></div>
           <button
             type="button"
             className="icon-button sidebar-close"

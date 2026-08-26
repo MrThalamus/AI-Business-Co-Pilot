@@ -21,9 +21,9 @@ import { useEffect, useRef } from 'react';
 // slowly, so it reads as a counter landing on a figure rather than a clock ticking.
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
 
-// Each digit is boxed at the width of the widest one — see .dordam-digit in globals.css
+// Each digit is boxed at the width of the widest one — see .sp-digit in globals.css
 // for why the font cannot be trusted to do this itself.
-const DIGIT_CLASS = 'dordam-digit';
+const DIGIT_CLASS = 'sp-digit';
 
 const prefersReducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

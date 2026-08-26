@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Logo } from '@/components/Logo';
+import { ArrowRight, CircleAlert } from 'lucide-react';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
@@ -36,56 +36,79 @@ export default function Login() {
   }
 
   return (
-    <div className="card" style={{ width: '100%', maxWidth: 420, padding: 28 }}>
-      <Link href="/" className="brand" style={{ padding: 0, marginBottom: 25, textDecoration: 'none', color: 'inherit' }}>
-        <Logo className="brand-mark" />
-        <div><div className="brand-title">SalesPilot</div><div className="brand-sub">AI Business Operations</div></div>
-      </Link>
-      <h1 style={{ fontSize: 22, margin: '0 0 6px' }}>Welcome back</h1>
-      <p className="muted" style={{ fontSize: 11 }}>Run your business operations from one place.</p>
+    <div className="w-full max-w-[26rem]">
+      <div className="sp-card p-6 sm:p-8">
+        <h1 className="sp-display text-[26px] leading-tight font-semibold text-ink">Welcome back</h1>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-ink/60">
+          Your drafts are where you left them.
+        </p>
 
-      <form onSubmit={handleSubmit}>
-        <div className="field" style={{ marginTop: 20 }}>
-          <label>Email</label>
-          <input
-            type="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div className="field" style={{ marginTop: 12 }}>
-          <label>Password</label>
-          <input
-            type="password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </div>
-
-        {error && (
-          <div className="alert" style={{ marginTop: 12, color: '#b91c1c' }}>
-            {error}
+        <form onSubmit={handleSubmit} className="mt-7">
+          <div>
+            <label htmlFor="email" className="sp-label">
+              Email
+            </label>
+            <input
+              id="email"
+              className="sp-input"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
           </div>
-        )}
 
-        <button
-          type="submit"
-          className="btn btn-primary"
-          style={{ display: 'block', width: '100%', textAlign: 'center', marginTop: 16 }}
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
+          <div className="mt-4">
+            <label htmlFor="password" className="sp-label">
+              Password
+            </label>
+            <input
+              id="password"
+              className="sp-input"
+              type="password"
+              autoComplete="current-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
 
-      <div style={{ textAlign: 'center', marginTop: 14 }}>
-        <span className="muted" style={{ fontSize: 10 }}>New seller? </span>
-        <Link href="/register" style={{ fontSize: 10, color: '#5149db' }}>Create an account</Link>
+          {/* Announced rather than only shown: a submit that fails silently for
+              a screen reader is a form that appears to do nothing at all. */}
+          <div aria-live="polite">
+            {error ? (
+              <p className="sp-notice mt-4">
+                <CircleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-over" />
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          <button
+            type="submit"
+            className="sp-cta group mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-[14px] font-semibold text-canvas disabled:pointer-events-none disabled:opacity-60 motion-safe:hover:-translate-y-0.5"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Signing in…' : 'Sign in'}
+            {isSubmitting ? null : (
+              <ArrowRight
+                aria-hidden="true"
+                className="size-4 transition-transform motion-safe:group-hover:translate-x-0.5"
+              />
+            )}
+          </button>
+        </form>
       </div>
+
+      <p className="mt-5 text-center text-[13px] text-ink/60">
+        New seller?{' '}
+        <Link href="/register" className="font-semibold text-primary-deep hover:underline">
+          Create an account
+        </Link>
+      </p>
     </div>
   );
 }

@@ -51,6 +51,21 @@ function channelTint(channel: Channel): string {
   return 'bg-[#eaf1ff] text-[#3a66d6]';
 }
 
+// Meta does not always hand back a customer's name — a Test User with no name configured, or a
+// real person's own privacy settings withholding their profile, are both ordinary outcomes (see
+// GraphMessengerProfileClient). Falling back to the same literal "Customer" for every one of them
+// makes genuinely different people look like the same thread; a per-conversation tag at least
+// keeps them visually distinct until a name resolves.
+function customerLabel(conversation: { customerName: string | null; id: string }): string {
+  return conversation.customerName ?? `Customer #${conversation.id.slice(-4).toUpperCase()}`;
+}
+
+function customerInitials(conversation: { customerName: string | null; id: string }): string {
+  return conversation.customerName
+    ? conversation.customerName.slice(0, 2).toUpperCase()
+    : conversation.id.slice(-2).toUpperCase();
+}
+
 // Static preview data for the two channels this backend does not ingest yet. Ids are prefixed so
 // they can never collide with a real conversation id, and nothing here is ever sent to the API —
 // selecting one of these shows a "coming soon" panel instead of calling getConversation().
@@ -372,12 +387,12 @@ export default function InboxPage() {
                 }`}
               >
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e9eaff] text-[10px] font-bold text-[#5557d9]">
-                  {(conversation.customerName ?? 'C').slice(0, 2).toUpperCase()}
+                  {customerInitials(conversation)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-xs font-bold text-[#272c3c]">
-                      {conversation.customerName ?? 'Customer'}
+                      {customerLabel(conversation)}
                     </p>
                     <span className="shrink-0 text-[9px] text-[#9aa1b0]">
                       {relativeTime(conversation.lastMessageAtUtc)}
@@ -416,11 +431,11 @@ export default function InboxPage() {
             <>
               <header className="flex h-[68px] shrink-0 items-center gap-3 border-b border-[#e8eaf0] px-5">
                 <div className="grid h-9 w-9 place-items-center rounded-full bg-[#e9eaff] text-[10px] font-bold text-[#5557d9]">
-                  {(selectedSummary.customerName ?? 'C').slice(0, 2).toUpperCase()}
+                  {customerInitials(selectedSummary)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate text-xs font-bold text-[#252a3a]">
-                    {selectedSummary.customerName ?? 'Customer'}
+                    {customerLabel(selectedSummary)}
                   </h3>
                   <p className="mt-0.5 text-[10px] text-[#8c94a5]">
                     {statusLabel(selectedSummary.status)} · {channelLabel(channel)}
@@ -524,10 +539,10 @@ export default function InboxPage() {
               <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#9aa1b0]">Customer</p>
               <div className="mt-4 flex items-center gap-3">
                 <div className="grid h-11 w-11 place-items-center rounded-full bg-[#e9eaff] text-xs font-bold text-[#5557d9]">
-                  {(selectedSummary.customerName ?? 'C').slice(0, 2).toUpperCase()}
+                  {customerInitials(selectedSummary)}
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-[#252a3a]">{selectedSummary.customerName ?? 'Customer'}</p>
+                  <p className="text-xs font-bold text-[#252a3a]">{customerLabel(selectedSummary)}</p>
                   <p className="mt-1 text-[9px] text-[#8c94a5]">{channelLabel(channel)}</p>
                 </div>
               </div>
