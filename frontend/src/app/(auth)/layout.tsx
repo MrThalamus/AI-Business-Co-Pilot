@@ -32,15 +32,15 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           doubles as the only branding these pages need above the card. */}
       <header className="flex items-center justify-between gap-4 px-5 py-5 sm:px-8">
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <Logo className="size-5 shrink-0 text-primary" />
-          <Wordmark className="sp-display text-[18px] leading-snug font-semibold" />
+          <Logo className="size-6 shrink-0 text-primary" />
+          <Wordmark className="sp-display text-[21px] leading-snug font-semibold" />
         </Link>
 
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink/60 transition hover:text-ink"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[14px] font-medium text-ink/70 transition hover:text-ink"
         >
-          <ArrowLeft aria-hidden="true" className="size-3.5" />
+          <ArrowLeft aria-hidden="true" className="size-4" />
           Back to site
         </Link>
       </header>
@@ -50,7 +50,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </main>
 
       <footer className="px-5 py-6 text-center sm:px-8">
-        <p className="text-[11.5px] text-ink/60">
+        <p className="text-[12.5px] text-ink/70">
           Your Page token is encrypted at rest and never sent to the browser.
         </p>
       </footer>

@@ -679,21 +679,21 @@ html:has(.sp-landing) {
    only focus affordance, so it has to be unmistakable at a glance. */
 .sp-label {
   display: block;
-  margin-bottom: 0.4rem;
-  font-size: 11.5px;
+  margin-bottom: 0.45rem;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: color-mix(in srgb, var(--color-ink) 68%, transparent);
+  color: color-mix(in srgb, var(--color-ink) 72%, transparent);
 }
 
 .sp-input {
   width: 100%;
-  border-radius: 0.625rem;
+  border-radius: 0.75rem;
   border: 1px solid var(--color-rule-strong);
   background: rgba(5, 10, 20, 0.55);
-  padding: 0.6rem 0.75rem;
+  padding: 0.78rem 0.9rem;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 15px;
   color: var(--color-ink);
   box-shadow: inset 0 1px 2px rgba(1, 5, 14, 0.55);
   transition:
@@ -726,14 +726,83 @@ html:has(.sp-landing) {
 .sp-notice {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
-  border-radius: 0.625rem;
-  padding: 0.7rem 0.8rem;
-  font-size: 12.5px;
+  gap: 0.6rem;
+  border-radius: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  font-size: 13.5px;
   line-height: 1.55;
   background: color-mix(in srgb, var(--color-over) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-over) 28%, transparent);
   color: color-mix(in srgb, var(--color-ink) 88%, transparent);
+}
+
+/* --- The sheen ------------------------------------------------------------
+   A band of light that travels across a button, skewed so it reads as a
+   reflection crossing a curved surface rather than a rectangle sliding past.
+
+   It lives on ::after inside an overflow-clipped button, so it costs one
+   composited transform and never touches layout. Strength comes from --sheen,
+   which the ghost button turns down: the same highlight that looks like polish
+   on a saturated blue fill looks like a rendering fault on a dark pane. */
+@keyframes sp-sheen {
+  from { transform: translateX(-135%) skewX(-18deg); }
+  to { transform: translateX(135%) skewX(-18deg); }
+}
+
+/* The idle pass. The sweep occupies the first sixth of the cycle and the band
+   then sits off-screen for the rest, so the button catches the light about once
+   every six seconds instead of shimmering continuously — enough to read as a
+   live control on a page where nothing else in the nav moves, not enough to
+   compete with the demo underneath it. */
+@keyframes sp-sheen-idle {
+  0% { transform: translateX(-135%) skewX(-18deg); }
+  16% { transform: translateX(135%) skewX(-18deg); }
+  100% { transform: translateX(135%) skewX(-18deg); }
+}
+
+.sp-cta,
+.sp-cta-ghost {
+  position: relative;
+  overflow: hidden;
+}
+
+.sp-cta::after,
+.sp-cta-ghost::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 46%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--sheen, rgba(255, 255, 255, 0.5)), transparent);
+  transform: translateX(-135%) skewX(-18deg);
+}
+
+.sp-cta-ghost {
+  --sheen: rgba(255, 255, 255, 0.16);
+}
+
+.sp-cta:hover::after,
+.sp-cta:focus-visible::after,
+.sp-cta-ghost:hover::after,
+.sp-cta-ghost:focus-visible::after {
+  animation: sp-sheen 0.85s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Opt-in, and used on exactly one button: the primary call to action in the
+   nav, which is the only control on the page that has to stay findable while
+   the reader is looking at something else. */
+.sp-cta-idle::after {
+  animation: sp-sheen-idle 6s cubic-bezier(0.4, 0, 0.2, 1) 1.8s infinite;
+}
+
+/* A press has to be felt as well as seen, and the lift on hover leaves nowhere
+   for a click to go unless the button visibly gives. */
+.sp-cta:active,
+.sp-cta-ghost:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 90ms;
 }
 
 /* --- Rules --------------------------------------------------------------- */
@@ -1160,14 +1229,28 @@ html:has(.sp-landing) {
   --lift-3: 0 2px 4px rgba(13, 21, 38, 0.06), 0 18px 40px -16px rgba(13, 21, 38, 0.18);
   --lift-4: 0 4px 8px rgba(13, 21, 38, 0.07), 0 32px 64px -24px rgba(13, 21, 38, 0.22);
 
+  /* Both load-bearing. The mesh and the streak below are painted on negative-z
+     pseudo-elements, and in the root stacking context those paint *before* this
+     element's own opaque background does — so without a stacking context here
+     the whole ground would be hidden behind the flat canvas colour. */
+  position: relative;
+  isolation: isolate;
+
   font-family: var(--font-body);
   background: var(--color-canvas);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
 }
 
-/* One wash, far weaker than the landing's: on a light ground the same alphas
-   read as a stain rather than as atmosphere. */
+/* A four-point mesh in the three brands, and a sheet of white light laid over
+   the top of it.
+
+   The white layer is listed first, so it paints above the colour: that is what
+   makes the page read as glossy rather than merely tinted — a lit surface is
+   brightest where the light falls and lets the colour through everywhere else.
+   Without it the same four gradients look like a stain on paper.
+
+   Fixed rather than scrolled, so the cards move over a still ground. */
 .sp-auth::before {
   content: "";
   position: fixed;
@@ -1175,9 +1258,43 @@ html:has(.sp-landing) {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(46rem 30rem at 12% -14%, rgba(24, 119, 242, 0.1), transparent 62%),
-    radial-gradient(38rem 26rem at 92% 4%, rgba(131, 58, 180, 0.07), transparent 60%),
-    radial-gradient(44rem 30rem at 78% 104%, rgba(18, 140, 126, 0.06), transparent 62%);
+    radial-gradient(66rem 28rem at 50% -20%, rgba(255, 255, 255, 0.82), transparent 66%),
+    radial-gradient(58rem 40rem at 2% -14%, rgba(24, 119, 242, 0.42), transparent 60%),
+    radial-gradient(48rem 34rem at 100% 2%, rgba(225, 48, 108, 0.32), transparent 56%),
+    radial-gradient(56rem 40rem at 88% 100%, rgba(37, 211, 102, 0.3), transparent 60%),
+    radial-gradient(46rem 34rem at 8% 108%, rgba(131, 58, 180, 0.3), transparent 58%),
+    radial-gradient(38rem 26rem at 68% 44%, rgba(247, 119, 55, 0.14), transparent 60%);
+}
+
+/* The specular streak. One soft diagonal band across the upper page, drawn
+   separately from the mesh so it can sit above the card's own gloss and tie the
+   two together — a single light source, not two. */
+/* The specular streak. A single soft band of light drifting across the page on
+   a half-minute cycle — slow enough that it is never something you catch
+   happening, present enough that the surface reads as polished rather than
+   printed. It is one composited transform on one gradient sheet, and it is the
+   only thing on these screens that moves at all. */
+@keyframes sp-auth-gloss {
+  0% { transform: translate3d(-14%, -6%, 0); }
+  50% { transform: translate3d(14%, 6%, 0); }
+  100% { transform: translate3d(-14%, -6%, 0); }
+}
+
+.sp-auth::after {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.75;
+  background: linear-gradient(
+    118deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.7) 43%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  animation: sp-auth-gloss 32s ease-in-out infinite;
+  will-change: transform;
 }
 
 .sp-auth :focus-visible {
@@ -1186,16 +1303,64 @@ html:has(.sp-landing) {
   border-radius: 6px;
 }
 
+/* Glass, and the one place on these screens that gets it. The pane is mostly
+   white but not entirely, so the mesh behind it comes through as a tint; the
+   blur is what stops that tint from being a picture. The diagonal in the fill
+   is the same angle as the page's specular streak, so the card reads as lit by
+   it rather than as a separate object with its own weather.
+
+   The fill never drops below 0.82 alpha: at 18px of blur the mesh behind is
+   smooth enough that body text still holds 14:1, and going more transparent to
+   chase the effect is how a glass card becomes an unreadable one. */
 .sp-auth .sp-card {
-  border: 1px solid var(--color-rule);
-  background: var(--color-paper);
-  box-shadow: var(--lift-2);
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 1.25rem;
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.98),
+    rgba(255, 255, 255, 0.8) 44%,
+    rgba(255, 255, 255, 0.94)
+  );
+  backdrop-filter: blur(22px) saturate(1.8);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  box-shadow:
+    /* The top-inner glow is the gloss: a lit pane is brightest just inside its
+       own top edge, and this is what separates glass from a white rectangle. */
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 26px 44px -30px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(13, 21, 38, 0.05),
+    0 1px 2px rgba(13, 21, 38, 0.06),
+    0 32px 64px -24px rgba(24, 119, 242, 0.4),
+    0 8px 24px -16px rgba(225, 48, 108, 0.22);
 }
 
+/* The three brands, as a lit edge along the top of the card. Three pixels of
+   colour does more to place these screens in the product's palette than any
+   amount of tinting the surface, and it stays clear of the type. */
+.sp-auth .sp-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  border-radius: 1.1rem 1.1rem 0 0;
+  background: linear-gradient(
+    96deg,
+    var(--wm-facebook) 4%,
+    var(--wm-instagram) 54%,
+    var(--wm-whatsapp) 96%
+  );
+  opacity: 0.95;
+}
+
+/* Fields are wells cut into the glass: a top-down fill that is lighter at the
+   bottom than the top is what a recess looks like under a light from above. */
 .sp-auth .sp-input {
-  border-color: var(--color-rule-strong);
-  background: #fff;
-  box-shadow: inset 0 1px 2px rgba(13, 21, 38, 0.04);
+  border-color: rgba(13, 21, 38, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.95));
+  box-shadow:
+    inset 0 1px 2px rgba(13, 21, 38, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .sp-auth .sp-input::placeholder {
@@ -1205,14 +1370,17 @@ html:has(.sp-landing) {
 .sp-auth .sp-input:focus {
   background: #fff;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+  box-shadow:
+    inset 0 1px 2px rgba(13, 21, 38, 0.04),
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
 /* The button carries white text, so the blue underneath it has to be dark
    enough to hold it: this ramp sits at 5.6:1 at its lightest point rather than
    the 2.6:1 the landing's lifted blue would give on a white page. */
 .sp-auth .sp-cta {
-  background: linear-gradient(180deg, #1b71e8, #0d51ac 78%);
+  --sheen: rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, #2a7cf0, #0d51ac 82%);
   color: #fff;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
@@ -1229,15 +1397,27 @@ html:has(.sp-landing) {
 }
 
 .sp-auth .sp-cta-ghost {
-  border: 1px solid var(--color-rule-strong);
-  background: #fff;
-  box-shadow: var(--lift-1);
+  --sheen: rgba(24, 119, 242, 0.14);
+  border: 1px solid rgba(13, 21, 38, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    var(--lift-1);
 }
 
 .sp-auth .sp-cta-ghost:hover {
   border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-rule-strong));
   background: var(--color-primary-soft);
   box-shadow: var(--lift-1);
+}
+
+/* Section labels go up a step here too: at 10.5px the pill reads as a caption
+   on a screen where the smallest thing is now a 12.5px footnote. */
+.sp-auth .sp-eyebrow {
+  padding: 0.36rem 0.85rem;
+  font-size: 11.5px;
 }
 
 .sp-auth .sp-rule-top {

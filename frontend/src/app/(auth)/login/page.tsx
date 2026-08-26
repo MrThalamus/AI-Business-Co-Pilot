@@ -36,14 +36,17 @@ export default function Login() {
   }
 
   return (
-    <div className="w-full max-w-[26rem]">
-      <div className="sp-card p-6 sm:p-8">
-        <h1 className="sp-display text-[26px] leading-tight font-semibold text-ink">Welcome back</h1>
-        <p className="mt-2 text-[13.5px] leading-relaxed text-ink/60">
+    <div className="w-full max-w-[29rem]">
+      <div className="sp-card p-7 sm:p-9">
+        <span className="sp-eyebrow hue-blue">Sign in</span>
+        <h1 className="sp-display mt-4 text-[31px] leading-tight font-semibold text-ink sm:text-[35px]">
+          Welcome back
+        </h1>
+        <p className="mt-3 text-[15.5px] leading-relaxed text-ink/70">
           Your drafts are where you left them.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-7">
+        <form onSubmit={handleSubmit} className="mt-8">
           <div>
             <label htmlFor="email" className="sp-label">
               Email
@@ -60,7 +63,7 @@ export default function Login() {
             />
           </div>
 
-          <div className="mt-4">
+          <div className="mt-5">
             <label htmlFor="password" className="sp-label">
               Password
             </label>
@@ -89,7 +92,7 @@ export default function Login() {
 
           <button
             type="submit"
-            className="sp-cta group mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-[14px] font-semibold text-canvas disabled:pointer-events-none disabled:opacity-60 motion-safe:hover:-translate-y-0.5"
+            className="sp-cta group mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-[15.5px] font-semibold text-canvas disabled:pointer-events-none disabled:opacity-60 motion-safe:hover:-translate-y-0.5"
             disabled={isSubmitting}
           >
             {isSubmitting ? 'Signing in…' : 'Sign in'}
@@ -103,7 +106,7 @@ export default function Login() {
         </form>
       </div>
 
-      <p className="mt-5 text-center text-[13px] text-ink/60">
+      <p className="mt-6 text-center text-[14.5px] text-ink/70">
         New seller?{' '}
         <Link href="/register" className="font-semibold text-primary-deep hover:underline">
           Create an account

@@ -224,17 +224,25 @@ export default function LandingPage() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4">
+            {/* The pair reads as a pair: same geometry, same sheen, one filled
+                and one not. Only the primary carries the idle pass — two
+                buttons catching the light in the same corner would read as a
+                glitch rather than as emphasis. */}
             <Link
               href="/login"
-              className="rounded-lg px-2.5 py-2 text-[13px] font-medium text-ink/68 transition hover:text-ink"
+              className="sp-cta-ghost inline-flex items-center rounded-lg px-4 py-2 text-[13px] font-semibold text-ink motion-safe:hover:-translate-y-px"
             >
               Log in
             </Link>
             <Link
               href="/register"
-              className="sp-cta rounded-lg px-4 py-2 text-[13px] font-semibold text-canvas motion-safe:hover:-translate-y-px"
+              className="sp-cta sp-cta-idle group inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold text-canvas motion-safe:hover:-translate-y-px"
             >
               Start free
+              <ArrowRight
+                aria-hidden="true"
+                className="size-3.5 transition-transform motion-safe:group-hover:translate-x-0.5"
+              />
             </Link>
           </div>
         </div>
