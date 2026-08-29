@@ -26,6 +26,13 @@ public interface IFacebookConnectService
 
     Task<Result<FacebookConnectionStatusResponse>> GetStatusAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Live-checks Meta rather than trusting what <see cref="ConnectPageAsync"/> recorded, since
+    /// the subscription call it makes is best-effort and its failure never rolls back the
+    /// connection — this is how that gap gets caught after the fact.
+    /// </summary>
+    Task<Result<FacebookWebhookStatusResponse>> GetWebhookStatusAsync(CancellationToken ct = default);
+
     Task<Result<bool>> CancelAsync(CancellationToken ct = default);
 
     Task<Result<bool>> DisconnectAsync(CancellationToken ct = default);

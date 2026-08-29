@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Dordam.Application.Common.Interfaces.Meta;
 using Dordam.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
@@ -61,6 +62,61 @@ public class GraphPageWebhookSubscriber(
             logger.LogWarning(ex, "Could not reach Facebook to subscribe Page {PageId} to webhooks.", pageId);
 
             return false;
+        }
+    }
+
+    public async Task<PageWebhookSubscriptionStatus> GetSubscriptionStatusAsync(
+        string pageId, string pageAccessToken, CancellationToken ct = default)
+    {
+        var url = $"{_options.GraphBaseUrl.TrimEnd('/')}/{_options.ApiVersion}/{pageId}/subscribed_apps";
+
+        if (_options.RequireAppSecretProof)
+        {
+            url += $"?appsecret_proof={GraphAppSecretProof.For(pageAccessToken, _options.AppSecret)}";
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pageAccessToken);
+
+            using var response = await http.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var (message, _) = GraphError.Read(body, "Facebook would not report this Page's webhook subscriptions.");
+
+                logger.LogWarning(
+                    "Graph rejected a webhook subscription-status check for Page {PageId}: {Message}",
+                    pageId, message);
+
+                return new PageWebhookSubscriptionStatus(Reachable: false, SubscribedFields: []);
+            }
+
+            // { "data": [ { "id": "...", "subscribed_fields": ["feed", "messages"] } ] } — one entry
+            // per app subscribed to the Page; this app is the only one that should ever appear here,
+            // but every entry's fields are unioned rather than assuming array position.
+            using var document = JsonDocument.Parse(body);
+
+            var fields = document.RootElement.TryGetProperty("data", out var data)
+                ? data.EnumerateArray()
+                    .SelectMany(entry => entry.TryGetProperty("subscribed_fields", out var subscribedFields)
+                        ? subscribedFields.EnumerateArray().Select(f => f.GetString() ?? string.Empty)
+                        : [])
+                    .Where(f => f.Length > 0)
+                    .Distinct()
+                    .ToList()
+                : [];
+
+            return new PageWebhookSubscriptionStatus(Reachable: true, SubscribedFields: fields);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            logger.LogWarning(
+                ex, "Could not reach Facebook to check Page {PageId}'s webhook subscriptions.", pageId);
+
+            return new PageWebhookSubscriptionStatus(Reachable: false, SubscribedFields: []);
         }
     }
 }

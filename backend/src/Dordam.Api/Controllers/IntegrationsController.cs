@@ -65,6 +65,21 @@ public class IntegrationsController(
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
 
+    /// <summary>
+    /// Live-reads Meta's own record of the Page's webhook subscription, instead of what was
+    /// recorded when the Page was connected — the subscribe call is best-effort and can fail
+    /// silently, so this is the way to confirm afterwards whether comments/messages are actually
+    /// being delivered.
+    /// </summary>
+    [HttpGet("webhook-status")]
+    [ProducesResponseType<FacebookWebhookStatusResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetWebhookStatus(CancellationToken ct)
+    {
+        var result = await connect.GetWebhookStatusAsync(ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
     /// <summary>Step 1 — where to send the owner, plus the cookie that binds the attempt.</summary>
     [HttpPost("connect-url")]
     [ProducesResponseType<ConnectUrlResponse>(StatusCodes.Status200OK)]

@@ -550,6 +550,11 @@ public class FacebookConnectTests : IDisposable
         public Task<bool> SubscribeAsync(
             string pageId, string pageAccessToken, CancellationToken ct = default) =>
             Task.FromResult(true);
+
+        public Task<PageWebhookSubscriptionStatus> GetSubscriptionStatusAsync(
+            string pageId, string pageAccessToken, CancellationToken ct = default) =>
+            Task.FromResult(new PageWebhookSubscriptionStatus(
+                Reachable: true, SubscribedFields: ["feed", "messages"]));
     }
 
     private sealed class FakePageDirectory : IPageDirectory

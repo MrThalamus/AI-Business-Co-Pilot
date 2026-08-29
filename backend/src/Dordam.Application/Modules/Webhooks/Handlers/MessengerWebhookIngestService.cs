@@ -53,6 +53,8 @@ public class MessengerWebhookIngestService(
         // "customer".
         if (messagingEvent.Message?.IsEcho == true)
         {
+            logger.LogDebug("Skipped an echo Messenger event for business {BusinessId}.", businessId);
+
             return;
         }
 
@@ -60,8 +62,12 @@ public class MessengerWebhookIngestService(
         {
             // Attachments, read receipts, and other non-text events land here too. Out of scope —
             // logged at Information rather than dropped silently, so a quiet integration gap is
-            // visible without becoming a warning that pages someone.
-            logger.LogInformation("Skipped a non-text or malformed Messenger event.");
+            // visible without becoming a warning that pages someone. Presence flags only, never the
+            // payload itself.
+            logger.LogInformation(
+                "Skipped a non-text or malformed Messenger event for business {BusinessId} "
+                    + "(sender present: {HasSender}, text present: {HasText}).",
+                businessId, !string.IsNullOrWhiteSpace(senderId), !string.IsNullOrWhiteSpace(text));
 
             return;
         }
@@ -138,6 +144,10 @@ public class MessengerWebhookIngestService(
 
             return;
         }
+
+        logger.LogInformation(
+            "Ingested an inbound Messenger message for business {BusinessId}, conversation {ConversationId}.",
+            businessId, conversation.Id);
 
         // Best-effort: a draft that fails to generate here is not a delivery failure — the owner
         // can still open the thread and generate one manually. The try/catch is real defense here,

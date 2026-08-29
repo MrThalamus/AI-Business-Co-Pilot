@@ -112,6 +112,11 @@ public class MetaWebhookController(
 
             HttpContext.SetResolvedTenant(business.Id);
 
+            logger.LogInformation(
+                "Matched a Meta webhook event for Page {PageId} to Business {BusinessId} "
+                    + "({MessagingCount} messaging, {ChangesCount} changes).",
+                entry.PageId, business.Id, entry.Messaging.Count, entry.Changes.Count);
+
             // Each ingest service reads only its own sub-list (messaging[] vs. changes[]) and
             // no-ops on an entry that carries the other — no dispatcher needed to tell them apart.
             await messengerIngest.IngestAsync(entry, ct);

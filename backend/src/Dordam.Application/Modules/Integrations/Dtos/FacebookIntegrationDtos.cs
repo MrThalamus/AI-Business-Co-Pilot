@@ -38,6 +38,20 @@ public record FacebookConnectionStatusResponse(
     bool PendingSelection,
     DateTimeOffset? PendingExpiresAtUtc);
 
+/// <summary>
+/// What Meta currently has on file for the connected Page's webhook subscription — a live read,
+/// not what was recorded at connect time, since <c>subscribed_apps</c> is best-effort and can fail
+/// silently. <see cref="Reachable"/> false means Facebook could not be asked at all; true with an
+/// empty <see cref="SubscribedFields"/> means Facebook answered and the Page is not subscribed to
+/// anything.
+/// </summary>
+public record FacebookWebhookStatusResponse(
+    bool Connected,
+    bool Reachable,
+    IReadOnlyList<string> SubscribedFields,
+    bool MessagesSubscribed,
+    bool FeedSubscribed);
+
 /// <summary>Everything the callback receives from Facebook, as-is.</summary>
 public record FacebookCallbackInput(
     string? Code,

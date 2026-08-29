@@ -681,8 +681,17 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="mt-12 border-t border-rule pt-6">
+          <div className="mt-12 flex flex-col gap-3 border-t border-rule pt-6 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[12px] text-ink/60">© {new Date().getFullYear()} SalesPilot</p>
+            <p className="text-[12px] text-ink/60">
+              <Link href="/privacy" className="transition hover:text-ink">
+                Privacy Policy
+              </Link>
+              <span className="mx-2.5">·</span>
+              <Link href="/terms" className="transition hover:text-ink">
+                Terms of Service
+              </Link>
+            </p>
           </div>
         </div>
       </footer>

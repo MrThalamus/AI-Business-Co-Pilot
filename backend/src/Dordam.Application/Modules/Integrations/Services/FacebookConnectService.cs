@@ -417,6 +417,54 @@ public class FacebookConnectService(
         return Result<FacebookConnectionStatusResponse>.Success(ToStatus(business, pending, now));
     }
 
+    public async Task<Result<FacebookWebhookStatusResponse>> GetWebhookStatusAsync(
+        CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is not { } businessId)
+        {
+            return Result<FacebookWebhookStatusResponse>.Failure(ResultError.Unauthorized, "Not signed in.");
+        }
+
+        var business = await db.Businesses.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business is null)
+        {
+            return Result<FacebookWebhookStatusResponse>.Failure(ResultError.NotFound, "Business not found.");
+        }
+
+        if (!business.IsFacebookConnected)
+        {
+            return Result<FacebookWebhookStatusResponse>.Success(
+                new FacebookWebhookStatusResponse(
+                    Connected: false, Reachable: false, SubscribedFields: [],
+                    MessagesSubscribed: false, FeedSubscribed: false));
+        }
+
+        var pageToken = tokenProtector.Unprotect(business.EncryptedPageAccessToken!);
+
+        if (pageToken is null)
+        {
+            // Same corrupted-token case ResolvePendingTokenAsync guards against elsewhere — nothing
+            // to recover here since this is a read-only check, not a flow to restart.
+            return Result<FacebookWebhookStatusResponse>.Success(
+                new FacebookWebhookStatusResponse(
+                    Connected: true, Reachable: false, SubscribedFields: [],
+                    MessagesSubscribed: false, FeedSubscribed: false));
+        }
+
+        var status = await webhookSubscriber.GetSubscriptionStatusAsync(
+            business.FacebookPageId!, pageToken, ct);
+
+        return Result<FacebookWebhookStatusResponse>.Success(
+            new FacebookWebhookStatusResponse(
+                Connected: true,
+                status.Reachable,
+                status.SubscribedFields,
+                status.MessagesSubscribed,
+                status.FeedSubscribed));
+    }
+
     public async Task<Result<bool>> CancelAsync(CancellationToken ct = default)
     {
         if (tenant.BusinessId is not { } businessId)
