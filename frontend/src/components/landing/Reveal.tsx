@@ -17,6 +17,7 @@ export function Reveal({
   as: Tag = 'div',
   className = '',
   id,
+  shown,
 }: {
   children: React.ReactNode;
   /** Stagger, in ms. Kept under ~250ms total per group — past that it reads as lag. */
@@ -24,16 +25,26 @@ export function Reveal({
   as?: 'div' | 'section' | 'li' | 'header' | 'footer' | 'article';
   className?: string;
   id?: string;
+  /**
+   * Drives the reveal from outside instead of from this block's own position.
+   * Pass the same value to two blocks and they move together, which is the only
+   * way to sync blocks that sit at different heights — each would otherwise
+   * cross its own trigger line at its own moment.
+   */
+  shown?: boolean;
 }) {
   // Fires a little before the block reaches the fold, so it has finished settling
   // by the time it is actually being read.
   const { ref, inView } = useInView<HTMLElement>({ threshold: 0.05, rootMargin: '0px 0px -12% 0px' });
+  const controlled = shown !== undefined;
 
   return (
     <Tag
       id={id}
-      ref={ref as React.Ref<never>}
-      data-shown={inView}
+      // Left unattached when controlled, which also keeps the hook from ever
+      // building an observer it would have no use for.
+      ref={controlled ? undefined : (ref as React.Ref<never>)}
+      data-shown={controlled ? shown : inView}
       style={{ '--reveal-delay': `${delay}ms` } as React.CSSProperties}
       className={`sp-reveal ${className}`}
     >

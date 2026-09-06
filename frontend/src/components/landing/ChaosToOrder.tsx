@@ -2,6 +2,7 @@
 
 import { ArrowRight, BellRing, Handshake, Ruler, Truck } from 'lucide-react';
 import { useInView, useReducedMotion, useSequence } from '@/hooks/useLandingMotion';
+import { PILE as CLOCK, accelerate } from './pileClock';
 
 /**
  * The problem, and then the turn.
@@ -41,25 +42,32 @@ const GROUPS = [
 ];
 
 // One beat per notification, tightening as it goes — the acceleration is what
-// makes the pile feel like a night rather than a list. Then a pause on the full
-// pile, the sort, and a long hold on the organised state.
+// makes the pile feel like a night rather than a list. The phase lengths come
+// from the shared clock so this board and the character beside it fill up and
+// clear on the same beat; only the split of the arrival window differs, because
+// twelve cards land here against the character's five.
+const ARRIVALS = accelerate(NOTIFICATIONS.length, CLOCK.arrive, 14);
+
 const SCRIPT = [
-  { hold: 300 },
-  ...NOTIFICATIONS.map((_, index) => ({ hold: Math.max(210, 460 - index * 24) })),
-  { hold: 1500 }, // the full pile, held
+  { hold: CLOCK.intro },
+  ...ARRIVALS.map((hold) => ({ hold })),
+  { hold: CLOCK.held }, // the full pile, held
   { hold: 700 }, // sorting
-  { hold: 4200 }, // organised
-] as const;
+  { hold: CLOCK.resolve - 700 }, // organised
+];
 
 const FIRST_NOTE = 1;
 const PILE = FIRST_NOTE + NOTIFICATIONS.length;
 const SORTING = PILE + 1;
 const SORTED = SORTING + 1;
 
-export function ChaosToOrder() {
+export function ChaosToOrder({ active }: { active?: boolean } = {}) {
   const reduced = useReducedMotion();
   const { ref, inView } = useInView<HTMLDivElement>({ once: false, threshold: 0.3 });
-  const { beat } = useSequence(SCRIPT, { active: inView, reduced });
+  // Driven from outside when the section hands down a shared trigger, so this
+  // board and the character start their cycle on the very same tick.
+  const controlled = active !== undefined;
+  const { beat } = useSequence(SCRIPT, { active: controlled ? active : inView, reduced });
 
   const clearing = beat >= SORTING;
   const sorted = beat >= SORTED;
