@@ -394,7 +394,7 @@ html:has(.sp-landing) {
 .sp-landing::before {
   content: "";
   position: fixed;
-  inset: 0;
+  inset: -8rem 0;
   z-index: -2;
   pointer-events: none;
   background:
@@ -402,30 +402,35 @@ html:has(.sp-landing) {
     radial-gradient(44rem 30rem at 88% -4%, rgba(131, 58, 180, 0.2), transparent 60%),
     radial-gradient(46rem 32rem at -6% 58%, rgba(225, 48, 108, 0.1), transparent 60%),
     radial-gradient(50rem 34rem at 104% 78%, rgba(247, 119, 55, 0.09), transparent 62%);
+
+  /* Parallax, and the reason the layer is inset past the viewport on both edges:
+     it rises as the reader descends, and the overscan is what keeps a bare strip
+     of canvas from appearing at the bottom as it travels. A transform is used
+     rather than moving the gradient centres because the first is composited and
+     the second repaints a full-screen layer on every frame. The cool field also
+     gives way slightly as the warm one arrives, so the two read as one wash
+     changing rather than two stacked. */
+  transform: translate3d(0, calc(var(--sp-scroll, 0) * -5rem), 0);
+  opacity: calc(1 - var(--sp-scroll, 0) * 0.28);
+  will-change: transform;
 }
 
-/* A faint grid, masked back to the margins — present where the eye is not, gone
-   from the column where the text actually sits. It states the plan of the page
-   without ever being looked at. */
-.sp-landing::after {
-  content: "";
+/* The warm half of the wash, cross-faded in over the back half of the page. The
+   ramp starts at 0.32 rather than 0 so the hero keeps the cool palette outright
+   — a gradient that starts warming immediately would just read as a muddier
+   blue. Values below zero are clamped by opacity itself, so no clamp() needed. */
+.sp-ambient {
   position: fixed;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.5;
+  inset: -8rem 0;
+  z-index: -2;
   pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 64px 64px;
-  -webkit-mask-image:
-    radial-gradient(64rem 48rem at 50% 0%, #000, transparent 78%),
-    linear-gradient(90deg, #000 0%, transparent 24%, transparent 76%, #000 100%);
-  mask-image:
-    radial-gradient(64rem 48rem at 50% 0%, #000, transparent 78%),
-    linear-gradient(90deg, #000 0%, transparent 24%, transparent 76%, #000 100%);
-  -webkit-mask-composite: source-over;
-  mask-composite: add;
+  opacity: calc((var(--sp-scroll, 0) - 0.32) / 0.68);
+  background:
+    radial-gradient(46rem 32rem at 8% 26%, rgba(225, 48, 108, 0.16), transparent 62%),
+    radial-gradient(52rem 34rem at 96% 48%, rgba(247, 119, 55, 0.13), transparent 62%),
+    radial-gradient(44rem 30rem at 46% 104%, rgba(37, 211, 102, 0.1), transparent 60%);
+  transform: translate3d(0, calc(var(--sp-scroll, 0) * -3rem), 0);
+  will-change: transform, opacity;
 }
 
 .sp-landing :focus-visible {
@@ -520,6 +525,7 @@ html:has(.sp-landing) {
    looking like one; as a tinted pill it becomes a piece of the palette and gives
    each section a coloured anchor to open on. */
 .sp-eyebrow {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -534,10 +540,58 @@ html:has(.sp-landing) {
     color-mix(in srgb, var(--hue, var(--color-primary)) 20%, transparent),
     color-mix(in srgb, var(--hue, var(--color-primary)) 6%, transparent)
   );
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-primary)) 32%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  /* The coloured ring moved to ::after so it can carry a gradient; what stays
+     here is the top highlight, which is what keeps the pill reading as a raised
+     surface rather than a hole.
+
+     The halo is animated here rather than folded into the drift because anything
+     painted behind the glyphs is capped by contrast — the label has to stay
+     readable at every frame — whereas light thrown outside the pill is free.
+     That is where most of the visible colour comes from. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  animation: sp-eyebrow-halo 4.2s ease-in-out infinite;
   color: var(--hue, var(--color-primary));
+}
+
+/* The ring, as a two-hue gradient travelling around the label. Painted as a
+   masked overlay rather than a real border so it costs no layout: the element
+   keeps the exact size it had when the ring was an inset shadow. */
+.sp-eyebrow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 34%, transparent) 0%,
+    color-mix(in srgb, var(--hue-2, var(--hue, var(--color-primary))) 95%, transparent) 25%,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 80%, transparent) 50%,
+    color-mix(in srgb, var(--hue-2, var(--hue, var(--color-primary))) 95%, transparent) 75%,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 34%, transparent) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: sp-eyebrow-ring 5.5s linear infinite;
+}
+
+@keyframes sp-eyebrow-ring {
+  to { background-position: 240% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-eyebrow,
+  .sp-eyebrow::after {
+    animation: none;
+  }
 }
 
 /* The closing panel. A lit block at the end of a dark page, ringed rather than
@@ -607,14 +661,14 @@ html:has(.sp-landing) {
   color: var(--hue, var(--color-primary));
 }
 
-.hue-blue { --hue: var(--color-primary); }
-.hue-violet { --hue: var(--color-violet); }
-.hue-sky { --hue: var(--color-sky); }
-.hue-amber { --hue: var(--color-taka-ink); }
-.hue-teal { --hue: var(--color-teal); }
-.hue-pink { --hue: var(--color-pink); }
-.hue-green { --hue: var(--color-approve); }
-.hue-rose { --hue: var(--color-over); }
+.hue-blue { --hue: var(--color-primary); --hue-2: var(--color-violet); }
+.hue-violet { --hue: var(--color-violet); --hue-2: var(--color-pink); }
+.hue-sky { --hue: var(--color-sky); --hue-2: var(--color-teal); }
+.hue-amber { --hue: var(--color-taka-ink); --hue-2: var(--color-pink); }
+.hue-teal { --hue: var(--color-teal); --hue-2: var(--color-approve); }
+.hue-pink { --hue: var(--color-pink); --hue-2: var(--color-violet); }
+.hue-green { --hue: var(--color-approve); --hue-2: var(--color-teal); }
+.hue-rose { --hue: var(--color-over); --hue-2: var(--color-pink); }
 
 /* --- Controls ------------------------------------------------------------ */
 
@@ -930,6 +984,77 @@ html:has(.sp-landing) {
   transition-delay: var(--reveal-delay, 0ms);
 }
 
+/* ---- Line reveal for headings -------------------------------------------
+   Each word carries its own clipping box and the words on a row share a delay,
+   so a heading arrives row by row from behind its own baseline. The padding /
+   negative-margin pair widens that box below the baseline by the depth of a
+   descender, so the tails of g, y and p are not shaved off while it sits open.
+   Rows are assigned by JS after measuring; before that every word reads as row
+   0, which is also the correct answer for a heading that fits on one line. */
+.sp-lines-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
+}
+
+.sp-lines-in {
+  display: inline-block;
+  transform: translateY(112%);
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--reveal-delay, 0ms) + var(--line, 0) * 105ms);
+  will-change: transform;
+}
+
+.sp-lines[data-shown='true'] .sp-lines-in {
+  transform: none;
+}
+
+/* The heading is hidden by a transform the observer is meant to release, so with
+   no JavaScript to run the observer the text would never arrive. */
+@media (scripting: none) {
+  .sp-lines-in {
+    transform: none;
+  }
+}
+
+/* The mark's dot, breathing above the floor line. Defined outside the landing
+   block because the mark is used across the app and should behave the same
+   everywhere it appears. It rises and settles rather than oscillating through
+   its resting point: the shape means "an offer above your floor", so downward
+   travel would be saying the wrong thing about the product. */
+@keyframes sp-logo-bob {
+  /* Per-keyframe easing rather than one curve across the whole cycle: the rise
+     decelerates and the fall accelerates, which is what makes it read as a
+     throw under gravity instead of a shape sliding on a rail. The pair is what
+     carries the motion at nav size, where the travel is only a few pixels. */
+  0% {
+    transform: translateY(0);
+    animation-timing-function: cubic-bezier(0.28, 0, 0.18, 1);
+  }
+  50% {
+    transform: translateY(-3.8px);
+    animation-timing-function: cubic-bezier(0.75, 0, 0.7, 1);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.sp-logo-dot {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: sp-logo-bob 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-logo-dot {
+    animation: none;
+    transform: none;
+  }
+}
+
 @keyframes sp-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.35; transform: scale(0.78); }
@@ -1012,6 +1137,77 @@ html:has(.sp-landing) {
 /* Free-floating notification cards in the problem section. Tiny amplitude and
    long periods, each card offset — the point is that the pile is never quite
    still, not that anything is bouncing. */
+/* --- SellerStory: the figure has to actually move ------------------------
+   Swapping between poses reads as a slideshow, not a person. Everything below is
+   continuous and runs underneath the pose changes: the chest rises, the head
+   sways and then darts about when the questions stack up, the thumb taps at
+   typing speed, and the whole body jitters when it gets bad. Percentage
+   transform-origins on SVG need transform-box: fill-box, without which every one
+   of these pivots around the viewBox corner instead of the part itself.
+
+   The page-wide reduced-motion rule already flattens all of it. */
+@keyframes sp-story-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2px) scaleY(1.018); }
+}
+
+@keyframes sp-story-sway {
+  0%, 100% { transform: rotate(-2.4deg); }
+  50% { transform: rotate(2.4deg); }
+}
+
+/* Eyes flicking between one unread thing and the next. */
+@keyframes sp-story-scan {
+  0%, 100% { transform: rotate(-7deg); }
+  22% { transform: rotate(6deg); }
+  48% { transform: rotate(-5deg); }
+  74% { transform: rotate(7deg); }
+}
+
+@keyframes sp-story-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.06); }
+}
+
+
+@keyframes sp-story-jitter {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-1.5px, 1px) rotate(-0.6deg); }
+  60% { transform: translate(1.5px, -1px) rotate(0.6deg); }
+}
+
+
+
+
+@keyframes sp-story-glow {
+  0%, 100% { opacity: 0.16; transform: scale(1); }
+  50% { opacity: 0.32; transform: scale(1.07); }
+}
+
+/* A slow lean, so the figure is never perfectly upright and dead-centre. */
+@keyframes sp-story-lean {
+  0%, 100% { transform: translateX(-1.5px) rotate(-0.7deg); }
+  50% { transform: translateX(1.5px) rotate(0.7deg); }
+}
+
+.sp-story-breathe,
+.sp-story-sway,
+.sp-story-scan,
+.sp-story-blink,
+.sp-story-jitter,
+.sp-story-glow,
+.sp-story-lean {
+  transform-box: fill-box;
+}
+
+.sp-story-breathe { transform-origin: 50% 100%; animation: sp-story-breathe 3.6s ease-in-out infinite; }
+.sp-story-sway { transform-origin: 50% 96%; animation: sp-story-sway 5.2s ease-in-out infinite; }
+.sp-story-scan { transform-origin: 50% 96%; animation: sp-story-scan 1.45s ease-in-out infinite; }
+.sp-story-blink { transform-origin: 50% 50%; animation: sp-story-blink 4.6s ease-in-out infinite; }
+.sp-story-jitter { transform-origin: 50% 100%; animation: sp-story-jitter 0.44s ease-in-out infinite; }
+.sp-story-glow { transform-origin: 50% 50%; animation: sp-story-glow 3s ease-in-out infinite; }
+.sp-story-lean { transform-origin: 50% 100%; animation: sp-story-lean 6.4s ease-in-out infinite; }
+
 @keyframes sp-float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-6px); }
@@ -1156,6 +1352,10 @@ html:has(.sp-landing) {
 
   .sp-reveal {
     opacity: 1;
+    transform: none;
+  }
+
+  .sp-lines-in {
     transform: none;
   }
 

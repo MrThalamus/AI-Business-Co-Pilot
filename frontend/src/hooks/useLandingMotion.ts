@@ -229,6 +229,15 @@ export function useSequence(
 
     let timer: ReturnType<typeof setTimeout>;
     let cancelled = false;
+    // The moment the current beat is due to end, carried forward across the whole
+    // cycle. Each hop is scheduled against this deadline rather than against its
+    // own nominal hold, because a timeout only ever fires late: asking for 300ms
+    // repeatedly yields a cycle a little longer than the sum of its beats, and by
+    // an amount that grows with the number of beats. Two sequences written to the
+    // same total then run at measurably different speeds purely because one was
+    // cut into more pieces, which is exactly what pulls the character and the
+    // board beside it out of step.
+    let due = 0;
 
     const beat = () => {
       if (cancelled) {
@@ -239,6 +248,16 @@ export function useSequence(
 
       setIndex(at);
 
+      due += beats[at].hold;
+      const wait = due - performance.now();
+
+      // Far behind means the page was stalled, not that the beats are slow.
+      // Racing through the backlog would replay a chunk of the sequence at once,
+      // so the deadline is re-based and normal time resumes from here.
+      if (wait < -1000) {
+        due = performance.now();
+      }
+
       timer = setTimeout(() => {
         const next = at + 1;
 
@@ -248,12 +267,15 @@ export function useSequence(
 
         cursor.current = next % beats.length;
         beat();
-      }, beats[at].hold);
+      }, Math.max(0, wait));
     };
 
     // Scheduled rather than called inline, for the same reason as the media query
     // above — and the short lead-in also keeps a resume from snapping.
-    timer = setTimeout(beat, 120);
+    timer = setTimeout(() => {
+      due = performance.now();
+      beat();
+    }, 120);
 
     return () => {
       cancelled = true;
