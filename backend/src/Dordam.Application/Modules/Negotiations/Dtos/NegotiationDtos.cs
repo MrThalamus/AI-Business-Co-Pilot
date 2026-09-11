@@ -17,6 +17,15 @@ public class NegotiationResponse
 
     public decimal ListedPrice { get; set; }
 
+    /// <summary>
+    /// The floor actually enforced for this negotiation — the snapshot taken when the session
+    /// opened, not the product's current live floor, which can have moved since. This is the exact
+    /// number <see cref="CustomerOfferPrice"/> was compared against, so the UI never has to
+    /// recompute or re-fetch it from elsewhere and risk showing a different value than what was
+    /// enforced.
+    /// </summary>
+    public decimal Floor { get; set; }
+
     public decimal? CustomerOfferPrice { get; set; }
 
     public decimal? AiCounterOfferPrice { get; set; }

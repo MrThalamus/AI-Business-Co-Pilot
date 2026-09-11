@@ -4,6 +4,7 @@ using Dordam.Application.Modules.Comments.Services;
 using Dordam.Application.Modules.Webhooks.Dtos;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -106,6 +107,14 @@ public class CommentWebhookIngestService(
         };
 
         db.Comments.Add(comment);
+
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_read_engagement",
+            Endpoint = nameof(CommentWebhookIngestService) + "." + nameof(IngestOneAsync),
+            OccurredAtUtc = comment.ReceivedAtUtc,
+        });
 
         try
         {

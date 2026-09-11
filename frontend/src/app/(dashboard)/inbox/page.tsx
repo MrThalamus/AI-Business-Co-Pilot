@@ -5,9 +5,11 @@ import {
   AlertTriangle,
   Bot,
   MessageCircle,
+  Pencil,
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
   UserRound,
   X,
 } from 'lucide-react';
@@ -213,6 +215,8 @@ export default function InboxPage() {
   const [draft, setDraft] = useState('');
   const [draftLanguage, setDraftLanguage] = useState<AiLanguage>(business?.preferredLanguage ?? 'banglish');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
 
   const isDemoChannel = channel !== 'facebook';
 
@@ -259,6 +263,7 @@ export default function InboxPage() {
     setSyncedId(detail.conversation.id);
     setDraft(detail.conversation.suggestedReply ?? '');
     setActionError(null);
+    setEditingName(false);
   }
 
   const invalidate = () => {
@@ -291,6 +296,31 @@ export default function InboxPage() {
     onSuccess: () => invalidate(),
     onError: (err) =>
       setActionError(err instanceof ApiError ? err.message : 'Could not close this conversation.'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => inboxApi.deleteConversation(selectedSummary!.id),
+    onSuccess: () => {
+      // The selected conversation no longer exists — fall back to whatever the list picks next.
+      setSelectedId(null);
+      invalidate();
+    },
+    onError: (err) =>
+      setActionError(err instanceof ApiError ? err.message : 'Could not delete this conversation.'),
+  });
+
+  // Meta's Graph API rejects the automatic profile-name lookup for most PSIDs with a generic
+  // "missing permissions" error even when pages_messaging is granted (see
+  // GraphMessengerProfileClient) — naming the customer by hand is the reliable path in practice.
+  const setNameMutation = useMutation({
+    mutationFn: (name: string) => inboxApi.setCustomerName(selectedSummary!.id, { name }),
+    onSuccess: () => {
+      invalidate();
+      setEditingName(false);
+      setActionError(null);
+    },
+    onError: (err) =>
+      setActionError(err instanceof ApiError ? err.message : 'Could not update the customer name.'),
   });
 
   return (
@@ -449,6 +479,19 @@ export default function InboxPage() {
                   <X size={12} />
                   Close
                 </button>
+                <button
+                  onClick={() => {
+                    if (window.confirm('Delete this conversation permanently? This cannot be undone.')) {
+                      deleteMutation.mutate();
+                    }
+                  }}
+                  disabled={isDemoChannel || deleteMutation.isPending}
+                  title="Delete conversation"
+                  className="flex items-center gap-1.5 rounded-lg border border-[#e1e4eb] px-2.5 py-1.5 text-[9px] font-bold text-[#d65353] hover:bg-[#fff0ef] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 size={12} />
+                  Delete
+                </button>
               </header>
 
               <div className="flex-1 overflow-y-auto bg-[#f8f9fb] px-5 py-6">
@@ -538,11 +581,48 @@ export default function InboxPage() {
             <div className="border-b border-[#e8eaf0] p-5">
               <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[#9aa1b0]">Customer</p>
               <div className="mt-4 flex items-center gap-3">
-                <div className="grid h-11 w-11 place-items-center rounded-full bg-[#e9eaff] text-xs font-bold text-[#5557d9]">
+                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#e9eaff] text-xs font-bold text-[#5557d9]">
                   {customerInitials(selectedSummary)}
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-[#252a3a]">{customerLabel(selectedSummary)}</p>
+                <div className="min-w-0 flex-1">
+                  {editingName ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        autoFocus
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') setNameMutation.mutate(nameDraft);
+                          if (e.key === 'Escape') setEditingName(false);
+                        }}
+                        placeholder="Customer's name"
+                        className="w-full min-w-0 rounded-md border border-[#dfe2e9] px-2 py-1 text-xs font-bold text-[#252a3a] outline-none focus:border-[#bfc1f1]"
+                      />
+                      <button
+                        onClick={() => setNameMutation.mutate(nameDraft)}
+                        disabled={setNameMutation.isPending}
+                        className="shrink-0 text-[9px] font-bold text-[#5557d9] disabled:opacity-50"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-xs font-bold text-[#252a3a]">{customerLabel(selectedSummary)}</p>
+                      {!isDemoChannel && (
+                        <button
+                          onClick={() => {
+                            setNameDraft(selectedSummary.customerName ?? '');
+                            setEditingName(true);
+                          }}
+                          aria-label="Edit customer name"
+                          className="shrink-0 text-[#9aa1b0] hover:text-[#5557d9]"
+                        >
+                          <Pencil size={11} />
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <p className="mt-1 text-[9px] text-[#8c94a5]">{channelLabel(channel)}</p>
                 </div>
               </div>

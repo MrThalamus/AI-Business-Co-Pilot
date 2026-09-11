@@ -300,6 +300,10 @@ export interface GenerateDraftRequest {
   language?: AiLanguage | null;
 }
 
+export interface SetCustomerNameRequest {
+  name: string | null;
+}
+
 // --- comments ---
 
 export interface CommentResponse {
@@ -378,6 +382,8 @@ export interface NegotiationResponse {
   conversationId: string | null;
   customerExternalId: string;
   listedPrice: number;
+  /** The floor actually enforced (the snapshot taken when negotiation opened), not the product's current live floor. */
+  floor: number;
   customerOfferPrice: number | null;
   aiCounterOfferPrice: number | null;
   agreedPrice: number | null;
@@ -424,6 +430,8 @@ export interface GrowthSummaryResponse {
   negotiationsAgreedCount: number;
   negotiationsEscalatedCount: number;
   negotiationsLast7Days: number;
+  /** Negotiations opened since UTC midnight today. */
+  negotiationsToday: number;
   averageDiscountPercent: number | null;
   staleProducts: StaleProductSummary[];
   topNegotiatedProducts: NegotiatedProductSummary[];

@@ -325,6 +325,25 @@ GET {{host}}/api/inbox/conversations/00000000-0000-0000-0000-000000000000
 Accept: application/json
 Authorization: Bearer {{token}}
 
+### 200 — re-attempts the Graph name lookup right now instead of waiting for the customer's next
+### message. In practice this usually still comes back with customerName: null — Meta's Graph API
+### rejects the profile-name lookup for most PSIDs with a generic "missing permissions" error even
+### when pages_messaging is granted, which the owner-set-by-hand request below exists to work
+### around. Replace the id with a real conversation id from section 7's list.
+POST {{host}}/api/inbox/conversations/00000000-0000-0000-0000-000000000000/refresh-customer-name
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### 200 — the reliable path: the owner names the customer by hand. A blank name clears it back to
+### the generic "Customer #…" fallback the frontend shows for a null CustomerName.
+PATCH {{host}}/api/inbox/conversations/00000000-0000-0000-0000-000000000000/customer-name
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "Karim Hossain"
+}
+
 ### ---------------------------------------------------------------------------------------------
 ### 8. Comments — unlike DMs, routine intents CAN auto-post
 ###
@@ -589,5 +608,20 @@ Authorization: Bearer {{token}}
 
 ### 404 until the product exists — replace with a real product id.
 GET {{host}}/api/analytics/products/00000000-0000-0000-0000-000000000000
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ---------------------------------------------------------------------------------------------
+### 16. Dev-only demo data — 404s outright in Production
+###
+### Seeds one demo post ("Jamdani Saree") and a spread of comments covering every status the
+### /comments dashboard can show: auto-replied, flagged for the owner, owner-replied, ignored, and
+### freshly received. Scoped to whichever business the token belongs to. Safe to call more than
+### once — a second call finds the marker post and returns AlreadySeeded: true rather than
+### duplicating rows.
+### ---------------------------------------------------------------------------------------------
+
+### 200 in Development/local — 404 in Production, by design (DevController checks IsProduction()).
+POST {{host}}/api/dev/seed-demo-comments
 Accept: application/json
 Authorization: Bearer {{token}}

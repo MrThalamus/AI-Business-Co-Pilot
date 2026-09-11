@@ -1,6 +1,48 @@
 namespace Dordam.Application.Modules.Admin.Dtos;
 
 /// <summary>
+/// One recorded exercise of a Meta permission — the App Review evidence trail. See
+/// <see cref="Dordam.Domain.Modules.Integrations.MetaPermissionUsage"/> for what this is and is
+/// deliberately not (never message content).
+/// </summary>
+public class MetaPermissionUsageResponse
+{
+    public Guid BusinessId { get; set; }
+
+    public string Permission { get; set; } = null!;
+
+    public string Endpoint { get; set; } = null!;
+
+    public DateTimeOffset OccurredAtUtc { get; set; }
+}
+
+/// <summary>
+/// Pilot performance for reporting purposes — never shown in the product, unlike Growth
+/// Analytics. See <see cref="Dordam.Domain.Modules.Analytics.PilotInteractionMetric"/> for what
+/// feeds this.
+/// </summary>
+public class PilotMetricsSummaryResponse
+{
+    public DateTimeOffset RangeStartUtc { get; set; }
+
+    public DateTimeOffset RangeEndUtc { get; set; }
+
+    public int TotalInteractions { get; set; }
+
+    /// <summary>Null when nothing in range carried a confidence score.</summary>
+    public double? AverageConfidence { get; set; }
+
+    /// <summary>Null when nothing in range carried a latency — the owner-decision rows do not.</summary>
+    public double? AverageResponseLatencyMs { get; set; }
+
+    public int AcceptedNegotiationCount { get; set; }
+
+    public int EscalatedNegotiationCount { get; set; }
+
+    public int RejectedNegotiationCount { get; set; }
+}
+
+/// <summary>
 /// One row in the platform admin's business list. Counts and status only — never an access
 /// token, a password hash, or message content.
 /// </summary>

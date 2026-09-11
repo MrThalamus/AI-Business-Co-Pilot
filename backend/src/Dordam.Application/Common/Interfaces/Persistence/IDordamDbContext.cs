@@ -40,11 +40,18 @@ public interface IDordamDbContext
 
     DbSet<ProductEngagementStat> ProductEngagementStats { get; }
 
+    DbSet<PilotInteractionMetric> PilotInteractionMetrics { get; }
+
     /// <summary>
     /// In-progress Page connections. Unfiltered, because the OAuth callback runs with no tenant —
     /// see the note in <c>DordamDbContext.OnModelCreating</c>.
     /// </summary>
     DbSet<FacebookConnectHandshake> FacebookConnectHandshakes { get; }
+
+    /// <summary>Unfiltered for the same reason as <see cref="FacebookConnectHandshakes"/> — see the note in <c>DordamDbContext.OnModelCreating</c>.</summary>
+    DbSet<DataDeletionRequest> DataDeletionRequests { get; }
+
+    DbSet<MetaPermissionUsage> MetaPermissionUsages { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

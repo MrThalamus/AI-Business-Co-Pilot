@@ -5,6 +5,7 @@ using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Negotiations.Dtos;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
@@ -258,6 +259,16 @@ public class NegotiationService(
         negotiation.OwnerDecidedAtUtc = DateTimeOffset.UtcNow;
         negotiation.ClosedAtUtc = DateTimeOffset.UtcNow;
 
+        // No confidence or latency here — this is the owner's own decision, not an AI response,
+        // recorded purely for the "accepted" bucket of the outcome breakdown.
+        db.PilotInteractionMetrics.Add(new PilotInteractionMetric
+        {
+            BusinessId = businessId,
+            Channel = "dm",
+            NegotiationOutcome = "accepted",
+            OccurredAtUtc = negotiation.OwnerDecidedAtUtc.Value,
+        });
+
         if (negotiation.ConversationId is { } conversationId)
         {
             await StageConfirmationAsync(businessId, conversationId, negotiation, finalPrice, request.Language, ct);
@@ -271,7 +282,7 @@ public class NegotiationService(
     public async Task<Result<NegotiationResponse>> RejectAsync(
         Guid id, RejectNegotiationRequest request, CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
         }
@@ -295,6 +306,14 @@ public class NegotiationService(
         negotiation.Status = NegotiationStatus.OwnerRejected;
         negotiation.OwnerDecidedAtUtc = DateTimeOffset.UtcNow;
         negotiation.ClosedAtUtc = DateTimeOffset.UtcNow;
+
+        db.PilotInteractionMetrics.Add(new PilotInteractionMetric
+        {
+            BusinessId = businessId,
+            Channel = "dm",
+            NegotiationOutcome = "rejected",
+            OccurredAtUtc = negotiation.OwnerDecidedAtUtc.Value,
+        });
 
         if (negotiation.ConversationId is { } conversationId)
         {
@@ -433,6 +452,8 @@ public class NegotiationService(
         ConversationId = negotiation.ConversationId,
         CustomerExternalId = negotiation.CustomerExternalId,
         ListedPrice = negotiation.ListedPrice,
+        Floor = ComputeSnapshotFloor(
+            negotiation.ListedPrice, negotiation.FloorPriceSnapshot, negotiation.MaxDiscountPercentSnapshot),
         CustomerOfferPrice = negotiation.CustomerOfferPrice,
         AiCounterOfferPrice = negotiation.AiCounterOfferPrice,
         AgreedPrice = negotiation.AgreedPrice,

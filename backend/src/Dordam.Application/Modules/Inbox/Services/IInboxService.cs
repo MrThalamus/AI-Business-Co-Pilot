@@ -40,6 +40,33 @@ public interface IInboxService
 
     Task<Result<ConversationResponse>> CloseAsync(Guid id, CancellationToken ct = default);
 
+    /// <summary>
+    /// Removes the conversation and its messages permanently — distinct from
+    /// <see cref="CloseAsync"/>, which just hides it from the working queue. Any negotiation tied
+    /// to this thread survives (its <c>ConversationId</c> is set null by the database, never
+    /// cascaded) — that history is what Growth Analytics and pilot metrics are built on, and
+    /// deleting a conversation is not a request to erase it.
+    /// </summary>
+    Task<Result<bool>> DeleteAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Re-attempts the Graph name lookup for this conversation's customer right now, rather than
+    /// waiting for their next inbound message to trigger the same self-healing check ingest
+    /// already does on every new message (see MessengerWebhookIngestService). Still just
+    /// best-effort — a stale Page token or a still-missing pages_messaging scope leaves
+    /// CustomerName null, the same ordinary outcome as before, not a failure.
+    /// </summary>
+    Task<Result<ConversationResponse>> RefreshCustomerNameAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sets the customer's display name by hand. The only reliable way to name a thread in
+    /// practice — Meta's Graph API rejects the profile-name lookup for most PSIDs with a generic
+    /// "missing permissions" error even when pages_messaging is granted, a platform restriction
+    /// <see cref="RefreshCustomerNameAsync"/> cannot work around.
+    /// </summary>
+    Task<Result<ConversationResponse>> SetCustomerNameAsync(
+        Guid id, string? name, CancellationToken ct = default);
+
     /// <summary>The auto-send audit trail — every DM sent without the owner reviewing it first.</summary>
     Task<Result<PagedResult<AutoSentMessageLogResponse>>> ListAutoSentLogAsync(
         int page, int pageSize, CancellationToken ct = default);

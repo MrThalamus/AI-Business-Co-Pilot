@@ -5,6 +5,7 @@ using Dordam.Application.Modules.Inbox.Services;
 using Dordam.Application.Modules.Webhooks.Dtos;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -131,6 +132,14 @@ public class MessengerWebhookIngestService(
         };
 
         db.Messages.Add(message);
+
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_messaging",
+            Endpoint = nameof(MessengerWebhookIngestService) + "." + nameof(IngestOneAsync),
+            OccurredAtUtc = sentAtUtc,
+        });
 
         try
         {

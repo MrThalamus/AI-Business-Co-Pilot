@@ -2,6 +2,7 @@ using Dordam.Application.Modules.Admin.Services;
 using Dordam.Application.Modules.Analytics.Services;
 using Dordam.Application.Modules.Auth.Services;
 using Dordam.Application.Modules.Comments.Services;
+using Dordam.Application.Modules.Demo.Services;
 using Dordam.Application.Modules.Inbox.Services;
 using Dordam.Application.Modules.Integrations.Services;
 using Dordam.Application.Modules.Marketing.Services;
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<IRestockService, RestockService>();
         services.AddScoped<IPostService, PostService>();
         services.AddScoped<IFacebookConnectService, FacebookConnectService>();
+        services.AddScoped<IDataDeletionService, DataDeletionService>();
         services.AddScoped<INegotiationService, NegotiationService>();
         services.AddScoped<IInboxService, InboxService>();
         services.AddScoped<IStyleCalibrationService, StyleCalibrationService>();
@@ -31,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ICommentWebhookIngestService, CommentWebhookIngestService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<IAdminOverviewService, AdminOverviewService>();
+        services.AddScoped<IDemoSeedService, DemoSeedService>();
 
         // Injected rather than DateTimeOffset.UtcNow so expiry and single-use consumption can be
         // tested without waiting for real minutes to pass.

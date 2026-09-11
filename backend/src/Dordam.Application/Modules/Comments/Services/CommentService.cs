@@ -5,9 +5,13 @@ using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Comments.Dtos;
+using Dordam.Application.Modules.Inbox.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
+using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Restock;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,12 +23,19 @@ namespace Dordam.Application.Modules.Comments.Services;
 /// confidence clears the bar. Complaint/Ambiguous/Other and anything under-confident always flag
 /// for the owner regardless of that setting; see <see cref="ClassifyAsync"/> for the one place
 /// that decision is made.
+///
+/// One intent never follows that path at all: a price comment on a negotiable product always moves
+/// to a private message instead, regardless of the auto-reply toggle — see
+/// <see cref="RouteToPrivateNegotiationAsync"/>. A public comment thread is visible to every other
+/// buyer, and a negotiated price is exactly the kind of thing one buyer should not see another get.
 /// </summary>
 public class CommentService(
     IDordamDbContext db,
     ITenantProvider tenant,
     ICommentClassifier classifier,
     ICommentReplier replier,
+    ICommentPrivateReplySender privateReplySender,
+    IInboxService inbox,
     ITokenProtector tokenProtector) : ICommentService
 {
     private const int MaxPageSize = 100;
@@ -170,7 +181,25 @@ public class CommentService(
         comment.IntentConfidence = result.Confidence;
         comment.SuggestedReply = result.Reply;
 
+        var classifiedAtUtc = DateTimeOffset.UtcNow;
+
+        db.PilotInteractionMetrics.Add(new PilotInteractionMetric
+        {
+            BusinessId = businessId,
+            Channel = "comment",
+            ConfidenceScore = result.Confidence,
+            ResponseLatencyMs = (int)(classifiedAtUtc - comment.ReceivedAtUtc).TotalMilliseconds,
+            OccurredAtUtc = classifiedAtUtc,
+        });
+
         await MaybeAddToWaitlistAsync(businessId, comment, intent, ct);
+
+        // Unconditional on the auto-reply toggle: this is a privacy safeguard, not an auto-reply
+        // convenience, so an owner who has auto-reply switched off still gets the protection.
+        if (intent == CommentIntent.Price && EffectiveNegotiationEnabled(business, comment.Product))
+        {
+            return await RouteToPrivateNegotiationAsync(business, comment, ct);
+        }
 
         var eligibleForAutoReply = comment.Post.CommentAutoReplyEnabled
             && RoutineIntents.Contains(intent)
@@ -224,10 +253,174 @@ public class CommentService(
         comment.SentReply = result.Reply;
         comment.RepliedAtUtc = DateTimeOffset.UtcNow;
 
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_manage_engagement",
+            Endpoint = nameof(CommentService) + "." + nameof(ClassifyAsync),
+            OccurredAtUtc = comment.RepliedAtUtc.Value,
+        });
+
         await db.SaveChangesAsync(ct);
 
         return Result<CommentResponse>.Success(ToResponse(comment));
     }
+
+    /// <summary>
+    /// Moves a price comment on a negotiable product into a real DM thread instead of answering it
+    /// in public. Two Graph calls, in order:
+    ///
+    /// 1. A private reply (<see cref="ICommentPrivateReplySender"/>) — the only way to message
+    ///    someone who has never messaged the Page, and the thing that actually opens a normal
+    ///    Messenger conversation window. Its text is a fixed, content-free acknowledgment: nothing
+    ///    price-related is ever said here, so there is nothing for this call to get wrong.
+    /// 2. An ordinary public comment reply, equally content-free, so the thread does not sit
+    ///    looking ignored.
+    ///
+    /// Once the private reply succeeds, the conversation this opens is handed straight to
+    /// <see cref="IInboxService.GenerateDraftAsync"/> — the exact method a real inbound DM already
+    /// goes through, including the floor-bounded <c>NegotiationService</c> call it makes when it
+    /// sees a price ask. Nothing about negotiation is reimplemented here; the resulting draft sits
+    /// on the conversation exactly as suggest-only as any other, for the owner to review and send.
+    /// </summary>
+    private async Task<Result<CommentResponse>> RouteToPrivateNegotiationAsync(
+        Business business, Comment comment, CancellationToken ct)
+    {
+        var (pageToken, preconditionFailure) = await ResolvePageTokenAsync(business, ct);
+
+        if (preconditionFailure is not null)
+        {
+            comment.Status = CommentStatus.FlaggedForOwner;
+
+            await db.SaveChangesAsync(ct);
+
+            return Result<CommentResponse>.Success(ToResponse(comment));
+        }
+
+        var privateResult = await privateReplySender.SendAsync(
+            new PrivateReplyRequest(pageToken!, comment.ExternalCommentId, AcknowledgmentText(business.PreferredLanguage)),
+            ct);
+
+        if (!privateResult.Success)
+        {
+            if (privateResult.TokenRejected)
+            {
+                business.PageTokenIsValid = false;
+            }
+
+            // Never claim the redirect publicly when the DM itself could not be sent.
+            comment.Status = CommentStatus.FlaggedForOwner;
+
+            await db.SaveChangesAsync(ct);
+
+            return Result<CommentResponse>.Success(ToResponse(comment));
+        }
+
+        var conversation = await db.Conversations.FirstOrDefaultAsync(
+            c => c.Platform == SocialPlatform.Facebook && c.ExternalThreadId == comment.AuthorExternalId, ct);
+
+        if (conversation is null)
+        {
+            conversation = new Conversation
+            {
+                BusinessId = business.Id,
+                Platform = SocialPlatform.Facebook,
+                ExternalThreadId = comment.AuthorExternalId,
+                CustomerExternalId = comment.AuthorExternalId,
+                // Comments carry the commenter's name directly from Meta — unlike a fresh Messenger
+                // thread, this conversation never has to wait on a profile lookup for one.
+                CustomerName = comment.AuthorName,
+                ProductId = comment.ProductId,
+                Status = ConversationStatus.Open,
+            };
+
+            db.Conversations.Add(conversation);
+        }
+
+        conversation.LastMessageAtUtc = comment.ReceivedAtUtc;
+
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = business.Id,
+            Permission = "pages_messaging",
+            Endpoint = nameof(CommentService) + "." + nameof(RouteToPrivateNegotiationAsync),
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+        });
+
+        db.Messages.Add(new Message
+        {
+            BusinessId = business.Id,
+            Conversation = conversation,
+            Direction = MessageDirection.Inbound,
+            Author = MessageAuthor.Customer,
+            Text = comment.Text,
+            SentAtUtc = comment.ReceivedAtUtc,
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        var publicResult = await replier.ReplyAsync(
+            new ReplyToCommentRequest(pageToken!, comment.ExternalCommentId, PublicRedirectText(business.PreferredLanguage)),
+            ct);
+
+        comment.Status = publicResult.Success ? CommentStatus.AutoReplied : CommentStatus.FlaggedForOwner;
+        comment.WasAutoReplied = publicResult.Success;
+
+        if (publicResult.Success)
+        {
+            comment.SentReply = PublicRedirectText(business.PreferredLanguage);
+            comment.RepliedAtUtc = DateTimeOffset.UtcNow;
+        }
+        else if (publicResult.TokenRejected)
+        {
+            business.PageTokenIsValid = false;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        // Best-effort, same reasoning as MessengerWebhookIngestService's own draft generation: a
+        // failure here is not a delivery failure — the conversation already exists and the owner
+        // can open it and draft manually. The private reply and public redirect have already gone
+        // out regardless.
+        try
+        {
+            await inbox.GenerateDraftAsync(conversation.Id, business.PreferredLanguage, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Nothing to recover here beyond what GenerateDraftAsync already logs internally on its
+            // own failure paths — this call site just must not let that exception escape and turn
+            // an otherwise-successful comment classification into an Unavailable response.
+        }
+
+        return Result<CommentResponse>.Success(ToResponse(comment));
+    }
+
+    /// <summary>
+    /// Mirrors InboxService's own local function of the same purpose exactly — a product-level
+    /// override plus a floor actually set, not just the businesswide switch. Kept in lockstep with
+    /// that one on purpose: this is the same question ("can this product's price move at all"),
+    /// asked from the comment side instead of the DM side.
+    /// </summary>
+    private static bool EffectiveNegotiationEnabled(Business business, Product? product) =>
+        business.NegotiationEnabled
+            && product is not null
+            && product.NegotiationEnabled
+            && product.GetEffectiveFloor() is not null;
+
+    private static string AcknowledgmentText(string language) => language switch
+    {
+        "bangla" => "আপনার মেসেজ পেয়েছি! ইনবক্সে বিস্তারিত জানাচ্ছি।",
+        "english" => "Got your message! Sending you the details in your inbox now.",
+        _ => "Message peyechi! Inbox e details pathacchi.",
+    };
+
+    private static string PublicRedirectText(string language) => language switch
+    {
+        "bangla" => "ইনবক্সে মেসেজ পাঠিয়েছি — সেখানে বিস্তারিত জানতে পারবেন। 🙂",
+        "english" => "Sent you a message! Check your inbox for details. 🙂",
+        _ => "Inbox e message korsi — details oikhane paben. 🙂",
+    };
 
     public async Task<Result<CommentResponse>> ReplyAsync(
         Guid id,
@@ -286,6 +479,14 @@ public class CommentService(
         comment.SentReply = text;
         comment.WasAutoReplied = false;
         comment.RepliedAtUtc = DateTimeOffset.UtcNow;
+
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_manage_engagement",
+            Endpoint = nameof(CommentService) + "." + nameof(ReplyAsync),
+            OccurredAtUtc = comment.RepliedAtUtc.Value,
+        });
 
         await db.SaveChangesAsync(ct);
 

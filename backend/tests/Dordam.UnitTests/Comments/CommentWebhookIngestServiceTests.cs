@@ -93,6 +93,33 @@ public class CommentWebhookIngestServiceTests : IDisposable
         Assert.Equal(_postId, stored!.PostId);
         Assert.Equal("Is this available?", stored.Text);
         Assert.Equal(1, _comments.ClassifyCallCount);
+
+        // The real name Meta sent inline with the comment — no separate profile lookup needed or
+        // made, unlike Messenger's PSID-only payload.
+        Assert.Equal("Karim", stored.AuthorName);
+    }
+
+    [Fact]
+    public async Task A_comment_with_no_sender_name_in_the_payload_stores_null_not_a_placeholder()
+    {
+        // Rare (Meta normally includes it), but the field is nullable — confirm the ingest path
+        // never invents a name to fill the gap.
+        await _service.IngestAsync(Entry(new MetaChangeValue
+        {
+            Item = "comment",
+            Verb = "add",
+            CommentId = "c-no-name",
+            PostId = "tracked-post-1",
+            SenderId = "customer-2",
+            SenderName = null,
+            Message = "Price koto?",
+            CreatedTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+        }));
+
+        var stored = await _db.Comments.AsNoTracking()
+            .SingleAsync(c => c.ExternalCommentId == "c-no-name");
+
+        Assert.Null(stored.AuthorName);
     }
 
     [Fact]

@@ -123,6 +123,40 @@ public class NegotiationServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task An_offer_exactly_at_the_floor_accepts_not_escalates()
+    {
+        var (product, conversation) = await SeedNegotiableProductAsync(BusinessA, price: 1000m, priceFloor: 800m);
+        var service = CreateService(BusinessA);
+
+        var result = await service.ProcessOfferAsync(
+            GetBusiness(BusinessA), product, conversation.Id, "psid-1", customerOfferPrice: 800m,
+            ownerStyleSamples: [], preferredLanguage: "banglish");
+
+        Assert.False(result.RequiresEscalation);
+        Assert.Equal(NegotiationStatus.AgreedWithinBounds, result.Status);
+
+        var saved = await _db.Negotiations.SingleAsync(n => n.Id == result.NegotiationId);
+        Assert.Equal(800m, saved.AgreedPrice);
+    }
+
+    [Fact]
+    public async Task An_offer_one_paisa_below_the_floor_escalates_not_accepts()
+    {
+        var (product, conversation) = await SeedNegotiableProductAsync(BusinessA, price: 1000m, priceFloor: 800m);
+        var service = CreateService(BusinessA);
+
+        var result = await service.ProcessOfferAsync(
+            GetBusiness(BusinessA), product, conversation.Id, "psid-1", customerOfferPrice: 799.99m,
+            ownerStyleSamples: [], preferredLanguage: "banglish");
+
+        Assert.True(result.RequiresEscalation);
+        Assert.Equal(NegotiationStatus.EscalatedBelowFloor, result.Status);
+
+        var saved = await _db.Negotiations.SingleAsync(n => n.Id == result.NegotiationId);
+        Assert.Null(saved.AgreedPrice);
+    }
+
+    [Fact]
     public async Task An_offer_above_list_price_agrees_at_list_price_not_the_offer()
     {
         var (product, conversation) = await SeedNegotiableProductAsync(BusinessA, price: 1000m);
@@ -290,6 +324,28 @@ public class NegotiationServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAsync_exposes_the_snapshot_floor_actually_enforced_not_the_products_live_floor()
+    {
+        var (product, conversation) = await SeedNegotiableProductAsync(BusinessA, price: 1000m, priceFloor: 800m);
+        var service = CreateService(BusinessA);
+
+        var turn = await service.ProcessOfferAsync(
+            GetBusiness(BusinessA), product, conversation.Id, "psid-1", customerOfferPrice: 850m,
+            ownerStyleSamples: [], preferredLanguage: "banglish");
+
+        // The owner edits the product's floor after the negotiation opened — the response must
+        // keep showing what was actually enforced (800), not this new value, or the UI can show an
+        // offer as "below floor" against a number that was never the real bound.
+        product.PriceFloor = 950m;
+        await _db.SaveChangesAsync();
+
+        var result = await service.GetAsync(turn.NegotiationId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(800m, result.Value!.Floor);
+    }
+
+    [Fact]
     public async Task ListAsync_only_returns_the_acting_tenants_own_negotiations()
     {
         var (productA, conversationA) = await SeedNegotiableProductAsync(BusinessA);
@@ -343,6 +399,10 @@ public class NegotiationServiceTests : IDisposable
 
         var savedConversation = await _db.Conversations.SingleAsync(c => c.Id == conversation.Id);
         Assert.False(savedConversation.RequiresOwnerAttention);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking().SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Equal("accepted", metric.NegotiationOutcome);
+        Assert.Null(metric.ConfidenceScore);
     }
 
     [Fact]
@@ -380,6 +440,9 @@ public class NegotiationServiceTests : IDisposable
 
         var savedConversation = await _db.Conversations.SingleAsync(c => c.Id == conversation.Id);
         Assert.False(savedConversation.RequiresOwnerAttention);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking().SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Equal("rejected", metric.NegotiationOutcome);
     }
 
     public void Dispose()

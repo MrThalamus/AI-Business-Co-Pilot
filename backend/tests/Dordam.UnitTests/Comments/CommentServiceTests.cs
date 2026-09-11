@@ -5,6 +5,8 @@ using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Comments.Dtos;
 using Dordam.Application.Modules.Comments.Services;
+using Dordam.Application.Modules.Inbox.Dtos;
+using Dordam.Application.Modules.Inbox.Services;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
@@ -31,6 +33,8 @@ public class CommentServiceTests : IDisposable
     private readonly DordamDbContext _db;
     private readonly FakeClassifier _classifier = new();
     private readonly FakeReplier _replier = new();
+    private readonly FakePrivateReplySender _privateReplySender = new();
+    private readonly FakeInboxService _inbox = new();
 
     public CommentServiceTests()
     {
@@ -70,20 +74,31 @@ public class CommentServiceTests : IDisposable
     {
         var db = new DordamDbContext(_options, new FixedTenant(tenantId));
 
-        return new CommentService(db, new FixedTenant(tenantId), _classifier, _replier, new FakeTokenProtector());
+        return new CommentService(
+            db, new FixedTenant(tenantId), _classifier, _replier, _privateReplySender, _inbox,
+            new FakeTokenProtector());
     }
 
     private async Task<(Guid PostId, Guid CommentId, Guid ProductId)> SeedAsync(
         Guid businessId,
         bool autoReplyEnabled,
         StockStatus stockStatus = StockStatus.InStock,
-        string commentText = "Is this available?")
+        string commentText = "Is this available?",
+        bool negotiationEnabled = false)
     {
+        if (negotiationEnabled)
+        {
+            var business = await _db.Businesses.SingleAsync(b => b.Id == businessId);
+            business.NegotiationEnabled = true;
+        }
+
         var product = new Product
         {
             BusinessId = businessId,
             Name = "Jamdani Saree",
             Price = 3000m,
+            PriceFloor = negotiationEnabled ? 2500m : null,
+            NegotiationEnabled = negotiationEnabled,
             StockStatus = stockStatus,
             StockQuantity = stockStatus == StockStatus.InStock ? 5 : 0,
         };
@@ -219,6 +234,113 @@ public class CommentServiceTests : IDisposable
         Assert.Equal("Ji available ache!", result.Value.SuggestedReply);
     }
 
+    // --- price negotiation moves to a DM, never a public reply -----------------------------
+
+    [Fact]
+    public async Task A_price_comment_on_a_negotiable_product_routes_to_a_private_message_not_a_public_reply()
+    {
+        var (_, commentId, productId) = await SeedAsync(
+            BusinessA, autoReplyEnabled: true, negotiationEnabled: true,
+            commentText: "Can you do a discount on this?");
+        _classifier.Next = Result("price", "Sure, ৳2500 last price for you!", 0.95, false, null);
+
+        var result = await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        Assert.True(result.IsSuccess);
+
+        // The private message opened the channel — this is the thing that actually reaches the
+        // customer, and it must never carry the classifier's own (unbounded, unreviewed) reply.
+        Assert.Equal(1, _privateReplySender.CallCount);
+        Assert.DoesNotContain("2500", _privateReplySender.LastText);
+
+        // The public thread gets only a content-free redirect — never the negotiation content.
+        Assert.Equal(1, _replier.CallCount);
+        Assert.DoesNotContain("2500", _replier.LastText);
+        Assert.NotEqual("Sure, ৳2500 last price for you!", result.Value!.SentReply);
+
+        // The real negotiation logic is reached through the same entry point a genuine DM uses —
+        // not reimplemented here.
+        Assert.Equal(1, _inbox.GenerateDraftCallCount);
+
+        var conversation = await _db.Conversations.AsNoTracking()
+            .SingleAsync(c => c.CustomerExternalId == "commenter-1");
+        Assert.Equal(_inbox.LastConversationId, conversation.Id);
+        Assert.Equal(productId, conversation.ProductId);
+        Assert.Equal("Karim", conversation.CustomerName);
+
+        var message = await _db.Messages.AsNoTracking()
+            .SingleAsync(m => m.ConversationId == conversation.Id);
+        Assert.Equal("Can you do a discount on this?", message.Text);
+        Assert.Equal(MessageDirection.Inbound, message.Direction);
+
+        Assert.Equal(CommentStatus.AutoReplied, result.Value.Status);
+    }
+
+    [Fact]
+    public async Task A_price_comment_when_negotiation_is_not_enabled_is_unaffected_by_the_dm_routing()
+    {
+        // negotiationEnabled defaults false — the ordinary auto-reply path from before this change.
+        var (_, commentId, _) = await SeedAsync(BusinessA, autoReplyEnabled: true);
+        _classifier.Next = Result("price", "It's ৳3000.", 0.95, false, null);
+
+        var result = await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        Assert.Equal(CommentStatus.AutoReplied, result.Value!.Status);
+        Assert.Equal("It's ৳3000.", result.Value.SentReply);
+        Assert.Equal(1, _replier.CallCount);
+        Assert.Equal(0, _privateReplySender.CallCount);
+        Assert.Equal(0, _inbox.GenerateDraftCallCount);
+    }
+
+    [Fact]
+    public async Task A_non_price_intent_is_unaffected_even_when_negotiation_is_enabled()
+    {
+        var (_, commentId, _) = await SeedAsync(
+            BusinessA, autoReplyEnabled: true, negotiationEnabled: true);
+        _classifier.Next = Result("availability", "Ji available ache!", 0.9, false, null);
+
+        var result = await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        Assert.Equal(CommentStatus.AutoReplied, result.Value!.Status);
+        Assert.Equal("Ji available ache!", result.Value.SentReply);
+        Assert.Equal(1, _replier.CallCount);
+        Assert.Equal(0, _privateReplySender.CallCount);
+        Assert.Equal(0, _inbox.GenerateDraftCallCount);
+    }
+
+    [Fact]
+    public async Task DM_routing_fires_regardless_of_the_posts_own_auto_reply_toggle()
+    {
+        // Unconditional on purpose — see CommentService's class doc: this is a privacy safeguard,
+        // not an auto-reply convenience.
+        var (_, commentId, _) = await SeedAsync(
+            BusinessA, autoReplyEnabled: false, negotiationEnabled: true);
+        _classifier.Next = Result("price", "Best price ৳2600.", 0.95, false, null);
+
+        var result = await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        Assert.Equal(1, _privateReplySender.CallCount);
+        Assert.Equal(1, _inbox.GenerateDraftCallCount);
+        Assert.NotEqual("Best price ৳2600.", result.Value!.SentReply);
+        Assert.DoesNotContain("2600", _replier.LastText);
+    }
+
+    [Fact]
+    public async Task A_failed_private_reply_flags_the_comment_and_never_opens_a_conversation()
+    {
+        var (_, commentId, _) = await SeedAsync(
+            BusinessA, autoReplyEnabled: true, negotiationEnabled: true);
+        _classifier.Next = Result("price", "Sure, ৳2500!", 0.95, false, null);
+        _privateReplySender.NextResult = new PrivateReplyResult(false, "Rate limited", false);
+
+        var result = await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        Assert.Equal(CommentStatus.FlaggedForOwner, result.Value!.Status);
+        Assert.Equal(0, _replier.CallCount);
+        Assert.Equal(0, _inbox.GenerateDraftCallCount);
+        Assert.False(await _db.Conversations.AnyAsync(c => c.CustomerExternalId == "commenter-1"));
+    }
+
     // --- restock tie-in ---------------------------------------------------------------------
 
     [Fact]
@@ -271,6 +393,59 @@ public class CommentServiceTests : IDisposable
         await CreateService(BusinessA).ClassifyAsync(commentId);
 
         Assert.False(await _db.InquiryContacts.AnyAsync(i => i.ProductId == productId));
+    }
+
+    // --- Meta permission usage (App Review evidence) ---------------------------------------
+
+    [Fact]
+    public async Task An_auto_reply_records_pages_manage_engagement_usage()
+    {
+        var (_, commentId, _) = await SeedAsync(BusinessA, autoReplyEnabled: true);
+        _classifier.Next = Result("availability", "Ji available ache!", 0.9, false, null);
+
+        await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        var usage = await _db.MetaPermissionUsages.AsNoTracking()
+            .SingleAsync(u => u.BusinessId == BusinessA);
+        Assert.Equal("pages_manage_engagement", usage.Permission);
+    }
+
+    [Fact]
+    public async Task Routing_a_negotiation_comment_to_dm_records_pages_messaging_usage()
+    {
+        var (_, commentId, _) = await SeedAsync(
+            BusinessA, autoReplyEnabled: true, negotiationEnabled: true);
+        _classifier.Next = Result("price", "Sure, discount available!", 0.95, false, null);
+
+        await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        var permissions = await _db.MetaPermissionUsages.AsNoTracking()
+            .Where(u => u.BusinessId == BusinessA)
+            .Select(u => u.Permission)
+            .ToListAsync();
+
+        Assert.Contains("pages_messaging", permissions);
+    }
+
+    // --- pilot interaction metrics ----------------------------------------------------------
+
+    [Fact]
+    public async Task Every_classification_records_a_pilot_metric_regardless_of_outcome()
+    {
+        // Flagged, not auto-replied — the metric still belongs here: a low-confidence classify is
+        // exactly the kind of turn pilot reporting needs visibility into, not just the successes.
+        var (_, commentId, _) = await SeedAsync(BusinessA, autoReplyEnabled: true);
+        _classifier.Next = Result("complaint", "Sorry to hear that.", 0.73, false, null);
+
+        await CreateService(BusinessA).ClassifyAsync(commentId);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking()
+            .SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Equal("comment", metric.Channel);
+        Assert.Equal(0.73, metric.ConfidenceScore);
+        Assert.NotNull(metric.ResponseLatencyMs);
+        Assert.True(metric.ResponseLatencyMs >= 0);
+        Assert.Null(metric.NegotiationOutcome);
     }
 
     // --- owner actions ------------------------------------------------------------------------
@@ -406,13 +581,81 @@ public class CommentServiceTests : IDisposable
         public ReplyToCommentResult NextResult { get; set; } = new(true, "reply-default", null, false);
 
         public int CallCount { get; private set; }
+        public string? LastText { get; private set; }
 
         public Task<ReplyToCommentResult> ReplyAsync(
             ReplyToCommentRequest request, CancellationToken ct = default)
         {
             CallCount++;
+            LastText = request.Text;
 
             return Task.FromResult(NextResult);
         }
+    }
+
+    private sealed class FakePrivateReplySender : ICommentPrivateReplySender
+    {
+        public PrivateReplyResult NextResult { get; set; } = new(true, null, false);
+
+        public int CallCount { get; private set; }
+        public string? LastText { get; private set; }
+
+        public Task<PrivateReplyResult> SendAsync(PrivateReplyRequest request, CancellationToken ct = default)
+        {
+            CallCount++;
+            LastText = request.Text;
+
+            return Task.FromResult(NextResult);
+        }
+    }
+
+    /// <summary>
+    /// Only GenerateDraftAsync is exercised by CommentService — the real negotiation math it would
+    /// trigger is InboxServiceTests/NegotiationServiceTests' job, not this file's. This fake just
+    /// confirms CommentService reaches it, with the right conversation, and nothing more.
+    /// </summary>
+    private sealed class FakeInboxService : IInboxService
+    {
+        public int GenerateDraftCallCount { get; private set; }
+        public Guid? LastConversationId { get; private set; }
+
+        public Task<Result<ConversationResponse>> GenerateDraftAsync(
+            Guid id, string? language = null, CancellationToken ct = default)
+        {
+            GenerateDraftCallCount++;
+            LastConversationId = id;
+
+            return Task.FromResult(Result<ConversationResponse>.Success(new ConversationResponse()));
+        }
+
+        public Task<Result<PagedResult<ConversationResponse>>> ListAsync(
+            int page, int pageSize, ConversationStatus? status, bool? requiresAttention,
+            CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<ConversationDetailResponse>> GetAsync(Guid id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<ConversationResponse>> SendReplyAsync(
+            Guid id, SendReplyRequest request, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<ConversationResponse>> CloseAsync(Guid id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<bool>> DeleteAsync(Guid id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<ConversationResponse>> RefreshCustomerNameAsync(
+            Guid id, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<ConversationResponse>> SetCustomerNameAsync(
+            Guid id, string? name, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<Result<PagedResult<AutoSentMessageLogResponse>>> ListAutoSentLogAsync(
+            int page, int pageSize, CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 }

@@ -7,9 +7,11 @@ using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Inbox.Dtos;
 using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -36,6 +38,7 @@ public class InboxService(
     ITenantProvider tenant,
     IReplyDrafter replyDrafter,
     IMessengerClient messenger,
+    IMessengerProfileClient profileClient,
     ITokenProtector tokenProtector,
     INegotiationService negotiations,
     ILogger<InboxService> logger) : IInboxService
@@ -311,6 +314,21 @@ public class InboxService(
             conversation.DraftGeneratedAtUtc = DateTimeOffset.UtcNow;
             conversation.DraftPromptVersion = Ai.Prompts.Negotiation.NegotiationPrompt.Version;
 
+            db.PilotInteractionMetrics.Add(new PilotInteractionMetric
+            {
+                BusinessId = businessId,
+                Channel = "dm",
+                ConfidenceScore = draft.Confidence,
+                ResponseLatencyMs = (int)(conversation.DraftGeneratedAtUtc.Value - latestInbound.SentAtUtc).TotalMilliseconds,
+                NegotiationOutcome = turn.Status switch
+                {
+                    NegotiationStatus.AgreedWithinBounds => "accepted",
+                    NegotiationStatus.EscalatedBelowFloor => "escalated",
+                    _ => null,
+                },
+                OccurredAtUtc = conversation.DraftGeneratedAtUtc.Value,
+            });
+
             if (turn.RequiresEscalation)
             {
                 conversation.RequiresOwnerAttention = true;
@@ -345,6 +363,15 @@ public class InboxService(
         conversation.DraftPromptVersion = Ai.Prompts.ReplyDrafting.ReplyPrompt.Version;
         conversation.DraftCategory = draft.Category;
         conversation.DraftIsAutoReplyEligible = draft.IsAutoReplyEligible;
+
+        db.PilotInteractionMetrics.Add(new PilotInteractionMetric
+        {
+            BusinessId = businessId,
+            Channel = "dm",
+            ConfidenceScore = draft.Confidence,
+            ResponseLatencyMs = (int)(conversation.DraftGeneratedAtUtc.Value - latestInbound.SentAtUtc).TotalMilliseconds,
+            OccurredAtUtc = conversation.DraftGeneratedAtUtc.Value,
+        });
 
         var escalate = draft.RequiresEscalation || draft.Confidence < EscalationConfidenceThreshold;
 
@@ -487,6 +514,14 @@ public class InboxService(
             SentAtUtc = DateTimeOffset.UtcNow,
         });
 
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_messaging",
+            Endpoint = nameof(InboxService) + "." + nameof(SendReplyAsync),
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+        });
+
         // Sending is the owner handling the thread, escalated or not — see the plan's note on why
         // an escalated conversation is a flag the owner can act past, not a hard gate.
         conversation.RequiresOwnerAttention = false;
@@ -520,6 +555,102 @@ public class InboxService(
 
         conversation.Status = ConversationStatus.Closed;
         conversation.RequiresOwnerAttention = false;
+
+        await db.SaveChangesAsync(ct);
+
+        return Result<ConversationResponse>.Success(ToResponse(conversation));
+    }
+
+    public async Task<Result<bool>> DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is null)
+        {
+            return Result<bool>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == id, ct);
+
+        if (conversation is null)
+        {
+            return Result<bool>.Failure(ResultError.NotFound, "Conversation not found.");
+        }
+
+        // Messages and the auto-sent audit log for this thread cascade at the database level; the
+        // negotiation FK sets null instead of cascading — see the interface doc for why.
+        db.Conversations.Remove(conversation);
+        await db.SaveChangesAsync(ct);
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<ConversationResponse>> RefreshCustomerNameAsync(
+        Guid id,
+        CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is not { } businessId)
+        {
+            return Result<ConversationResponse>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var conversation = await db.Conversations
+            .Include(c => c.Product)
+            .FirstOrDefaultAsync(c => c.Id == id, ct);
+
+        if (conversation is null)
+        {
+            return Result<ConversationResponse>.Failure(
+                ResultError.NotFound, "Conversation not found.");
+        }
+
+        var business = await db.Businesses.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        var pageToken = business?.EncryptedPageAccessToken is { } encrypted
+            ? tokenProtector.Unprotect(encrypted)
+            : null;
+
+        // Same best-effort shape as the ingest-time lookup: no Page connected, no readable token,
+        // Graph rejecting the call, or the person withholding their profile are all ordinary
+        // outcomes here, not failures worth reporting as one — the caller sees whether a name
+        // landed by reading CustomerName back on the response.
+        if (pageToken is not null)
+        {
+            var name = await profileClient.GetUserNameAsync(
+                conversation.CustomerExternalId, pageToken, ct);
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                conversation.CustomerName = name;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        return Result<ConversationResponse>.Success(ToResponse(conversation));
+    }
+
+    public async Task<Result<ConversationResponse>> SetCustomerNameAsync(
+        Guid id,
+        string? name,
+        CancellationToken ct = default)
+    {
+        if (tenant.BusinessId is null)
+        {
+            return Result<ConversationResponse>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var conversation = await db.Conversations
+            .Include(c => c.Product)
+            .FirstOrDefaultAsync(c => c.Id == id, ct);
+
+        if (conversation is null)
+        {
+            return Result<ConversationResponse>.Failure(
+                ResultError.NotFound, "Conversation not found.");
+        }
+
+        conversation.CustomerName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
 
         await db.SaveChangesAsync(ct);
 

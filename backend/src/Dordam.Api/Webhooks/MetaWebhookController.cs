@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Dordam.Api.Security;
 using Dordam.Application.Common.Interfaces.Persistence;
+using Dordam.Application.Modules.Integrations.Services;
 using Dordam.Application.Modules.Webhooks.Dtos;
 using Dordam.Application.Modules.Webhooks.Handlers;
 using Dordam.Infrastructure.Configuration;
@@ -16,11 +17,12 @@ using Microsoft.Extensions.Options;
 namespace Dordam.Api.Webhooks;
 
 /// <summary>
-/// Where Facebook delivers Messenger events AND Page-feed events (comments). Everything here is
-/// anonymous by necessity — Meta calls this directly, with no bearer token — which is why the
-/// signature check comes before anything else runs, and why the tenant for this request is
-/// resolved by a Page-id lookup rather than read from a claim. See
-/// <c>HttpContextTenantProvider</c> for why that lookup is safe.
+/// Where Facebook delivers Messenger events AND Page-feed events (comments), and where it sends a
+/// data deletion request when someone removes this app. Everything here is anonymous by
+/// necessity — Meta calls this directly, with no bearer token — which is why every action verifies
+/// its own request before doing anything else, and why the tenant for an event is resolved by a
+/// Page-id lookup rather than read from a claim. See <c>HttpContextTenantProvider</c> for why that
+/// lookup is safe.
 /// </summary>
 [Route("api/webhooks/meta")]
 [AllowAnonymous]
@@ -29,6 +31,7 @@ public class MetaWebhookController(
     IDordamDbContext db,
     IMessengerWebhookIngestService messengerIngest,
     ICommentWebhookIngestService commentIngest,
+    IDataDeletionService dataDeletion,
     ILogger<MetaWebhookController> logger) : ControllerBase
 {
     private readonly MetaOptions _options = metaOptions.Value;
@@ -124,6 +127,42 @@ public class MetaWebhookController(
         }
 
         return Ok();
+    }
+
+    /// <summary>
+    /// Meta's data deletion callback — <c>https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback</c>.
+    /// Verified here rather than in a service, same reasoning as <see cref="Receive"/>: this is the
+    /// one layer allowed to reach the Infrastructure-layer signed-request verifier, so
+    /// <see cref="IDataDeletionService"/> never has to be trusted with the raw signed string.
+    /// </summary>
+    [HttpPost("deletion")]
+    public async Task<IActionResult> RequestDeletion(
+        [FromForm(Name = "signed_request")] string? signedRequest, CancellationToken ct)
+    {
+        var payload = FacebookSignedRequestVerifier.TryParse(signedRequest, _options.AppSecret);
+
+        if (payload?.UserId is not { } facebookUserId)
+        {
+            logger.LogWarning("Rejected a data deletion request with an invalid or missing signed_request.");
+
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var result = await dataDeletion.RequestDeletionAsync(facebookUserId, ct);
+
+        // Absolute, per Meta's spec for this response — a relative path is not a valid "url".
+        var statusUrl = $"{Request.Scheme}://{Request.Host}/api/webhooks/meta/deletion/{result.ConfirmationCode}";
+
+        return Ok(new { url = statusUrl, confirmation_code = result.ConfirmationCode });
+    }
+
+    /// <summary>The page the <see cref="RequestDeletion"/> response's <c>url</c> points to.</summary>
+    [HttpGet("deletion/{code}")]
+    public async Task<IActionResult> GetDeletionStatus(string code, CancellationToken ct)
+    {
+        var status = await dataDeletion.GetStatusAsync(code, ct);
+
+        return status is null ? NotFound() : Ok(status);
     }
 
     private static bool FixedTimeEqualsString(string? actual, string expected)

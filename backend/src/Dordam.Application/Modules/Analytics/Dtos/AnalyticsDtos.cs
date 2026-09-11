@@ -67,6 +67,14 @@ public class GrowthSummaryResponse
 
     public int NegotiationsLast7Days { get; set; }
 
+    /// <summary>
+    /// Negotiations opened since UTC midnight — a calendar-day count, not a rolling 24 hours, and
+    /// in UTC specifically since <see cref="Dordam.Domain.Modules.Businesses.Business"/> carries no
+    /// per-seller timezone yet. Computed from the same tenant-filtered query as every other count
+    /// on this response, so it can never drift out of sync with them by construction.
+    /// </summary>
+    public int NegotiationsToday { get; set; }
+
     /// <summary>Average discount percent across every agreed negotiation, businesswide. Null with none.</summary>
     public decimal? AverageDiscountPercent { get; set; }
 

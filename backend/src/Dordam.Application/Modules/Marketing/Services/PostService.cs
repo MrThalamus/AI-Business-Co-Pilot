@@ -9,6 +9,7 @@ using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Marketing.Dtos;
 using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Catalog;
+using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Marketing;
 using Microsoft.EntityFrameworkCore;
 
@@ -418,6 +419,14 @@ public class PostService(
         post.ExternalPostId = result.ExternalPostId;
         post.PublishedAtUtc = DateTimeOffset.UtcNow;
         post.FailureReason = null;
+
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_manage_posts",
+            Endpoint = nameof(PostService) + "." + nameof(PublishAsync),
+            OccurredAtUtc = post.PublishedAtUtc.Value,
+        });
 
         await db.SaveChangesAsync(ct);
 

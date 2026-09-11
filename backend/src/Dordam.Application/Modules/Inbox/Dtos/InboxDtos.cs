@@ -81,6 +81,17 @@ public class GenerateDraftRequest
 }
 
 /// <summary>
+/// The owner naming (or renaming) the customer by hand — the one path that always works,
+/// unlike the automatic Graph lookup, which Meta refuses for most PSIDs regardless of the
+/// Page's granted scopes. Blank clears it back to the generic "Customer #…" fallback.
+/// </summary>
+public class SetCustomerNameRequest
+{
+    [MaxLength(200)]
+    public string? Name { get; set; }
+}
+
+/// <summary>
 /// One row of the auto-send audit trail — what DM auto-reply sent to a real customer without the
 /// owner reviewing it first. Read-only: nothing about this list is actionable, it exists so the
 /// owner can watch the pattern before trusting it further.

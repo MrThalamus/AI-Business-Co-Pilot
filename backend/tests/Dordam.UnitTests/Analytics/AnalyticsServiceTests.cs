@@ -152,7 +152,8 @@ public class AnalyticsServiceTests : IDisposable
         decimal listedPrice,
         decimal? agreedPrice = null,
         DateTimeOffset? closedAtUtc = null,
-        string customerId = "psid-neg-1")
+        string customerId = "psid-neg-1",
+        DateTimeOffset? createdAtUtc = null)
     {
         var negotiation = new Negotiation
         {
@@ -163,6 +164,10 @@ public class AnalyticsServiceTests : IDisposable
             AgreedPrice = agreedPrice,
             Status = status,
             ClosedAtUtc = closedAtUtc,
+
+            // AuditingInterceptor doesn't run in this test setup (see class doc) — set explicitly
+            // for the tests that care what "today" means.
+            CreatedAtUtc = createdAtUtc ?? default,
         };
 
         _db.Negotiations.Add(negotiation);
@@ -456,6 +461,46 @@ public class AnalyticsServiceTests : IDisposable
         Assert.Contains(result.Value!.StaleProducts, p => p.ProductId == staleProduct.Id);
         Assert.Contains(result.Value.TopNegotiatedProducts, p => p.ProductId == negotiatedProduct.Id);
         Assert.Equal(1, result.Value.StaleProductCount);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_counts_only_negotiations_opened_since_utc_midnight_as_today()
+    {
+        var product = await SeedProductAsync(BusinessA, price: 1000m);
+        var todayStartUtc = new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.Date, TimeSpan.Zero);
+
+        await SeedNegotiationAsync(
+            BusinessA, product.Id, NegotiationStatus.Active, listedPrice: 1000m,
+            customerId: "psid-today-1", createdAtUtc: DateTimeOffset.UtcNow);
+        await SeedNegotiationAsync(
+            BusinessA, product.Id, NegotiationStatus.Active, listedPrice: 1000m,
+            customerId: "psid-today-2", createdAtUtc: todayStartUtc);
+        await SeedNegotiationAsync(
+            BusinessA, product.Id, NegotiationStatus.Active, listedPrice: 1000m,
+            customerId: "psid-yesterday", createdAtUtc: todayStartUtc.AddSeconds(-1));
+
+        var result = await CreateService(BusinessA).GetSummaryAsync();
+
+        Assert.Equal(2, result.Value!.NegotiationsToday);
+        Assert.Equal(3, result.Value.TotalNegotiations);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_NegotiationsToday_does_not_leak_across_tenants()
+    {
+        var productA = await SeedProductAsync(BusinessA);
+        var productB = await SeedProductAsync(BusinessB);
+
+        await SeedNegotiationAsync(
+            BusinessA, productA.Id, NegotiationStatus.Active, listedPrice: 1000m,
+            customerId: "psid-a", createdAtUtc: DateTimeOffset.UtcNow);
+        await SeedNegotiationAsync(
+            BusinessB, productB.Id, NegotiationStatus.Active, listedPrice: 1000m,
+            customerId: "psid-b", createdAtUtc: DateTimeOffset.UtcNow);
+
+        var result = await CreateService(BusinessA).GetSummaryAsync();
+
+        Assert.Equal(1, result.Value!.NegotiationsToday);
     }
 
     [Fact]

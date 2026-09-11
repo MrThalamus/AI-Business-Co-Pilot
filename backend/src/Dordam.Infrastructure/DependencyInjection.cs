@@ -171,6 +171,9 @@ public static class DependencyInjection
         services.AddHttpClient<ICommentReplier, GraphCommentReplier>(client =>
             client.Timeout = TimeSpan.FromSeconds(30));
 
+        services.AddHttpClient<ICommentPrivateReplySender, GraphCommentPrivateReplySender>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
         return services;
     }
 

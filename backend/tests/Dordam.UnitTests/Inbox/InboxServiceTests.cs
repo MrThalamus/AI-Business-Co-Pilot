@@ -11,6 +11,7 @@ using Dordam.Domain.Enums;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Negotiations;
 using Dordam.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,6 +40,7 @@ public class InboxServiceTests : IDisposable
 
     private readonly FakeDrafter _drafter = new();
     private readonly FakeMessenger _messenger = new();
+    private readonly FakeMessengerProfileClient _profileClient = new();
     private readonly FakeNegotiationService _negotiations = new();
 
     public InboxServiceTests()
@@ -90,8 +92,8 @@ public class InboxServiceTests : IDisposable
         var db = new DordamDbContext(_options, new FixedTenant(tenantId));
 
         return new InboxService(
-            db, new FixedTenant(tenantId), _drafter, _messenger, new FakeTokenProtector(), _negotiations,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<InboxService>.Instance);
+            db, new FixedTenant(tenantId), _drafter, _messenger, _profileClient, new FakeTokenProtector(),
+            _negotiations, Microsoft.Extensions.Logging.Abstractions.NullLogger<InboxService>.Instance);
     }
 
     private async Task<Guid> SeedConversationWithInboundMessageAsync(
@@ -314,6 +316,79 @@ public class InboxServiceTests : IDisposable
         Assert.True(result.Value!.RequiresOwnerAttention);
         Assert.Equal("Customer offered below the floor.", result.Value.EscalationReason);
         Assert.Equal(ConversationStatus.Escalated, result.Value.Status);
+    }
+
+    // --- pilot interaction metrics ----------------------------------------------------------
+
+    [Fact]
+    public async Task An_ordinary_draft_records_a_pilot_metric_with_no_negotiation_outcome()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult { Reply = "Yes, it's in stock!", Confidence = 0.9 };
+
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking()
+            .SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Equal("dm", metric.Channel);
+        Assert.Equal(0.9, metric.ConfidenceScore);
+        Assert.True(metric.ResponseLatencyMs >= 0);
+        Assert.Null(metric.NegotiationOutcome);
+    }
+
+    [Fact]
+    public async Task An_in_bounds_negotiation_turn_records_an_accepted_outcome()
+    {
+        var id = await SeedNegotiableConversationAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "", Confidence = 0.9, IsPriceNegotiation = true, CustomerOfferPrice = 900m,
+        };
+        _negotiations.Next = new NegotiationTurnResult(
+            Guid.CreateVersion7(), "Deal!", false, null, NegotiationStatus.AgreedWithinBounds);
+
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking()
+            .SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Equal("accepted", metric.NegotiationOutcome);
+        Assert.Equal(0.9, metric.ConfidenceScore);
+    }
+
+    [Fact]
+    public async Task A_below_floor_negotiation_turn_records_an_escalated_outcome()
+    {
+        var id = await SeedNegotiableConversationAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "", Confidence = 0.9, IsPriceNegotiation = true, CustomerOfferPrice = 500m,
+        };
+        _negotiations.Next = new NegotiationTurnResult(
+            Guid.CreateVersion7(), "Let me check.", true, "Below floor.", NegotiationStatus.EscalatedBelowFloor);
+
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking()
+            .SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Equal("escalated", metric.NegotiationOutcome);
+    }
+
+    [Fact]
+    public async Task A_negotiation_turn_that_only_counters_records_no_outcome_yet()
+    {
+        var id = await SeedNegotiableConversationAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "", Confidence = 0.9, IsPriceNegotiation = true, CustomerOfferPrice = null,
+        };
+        _negotiations.Next = new NegotiationTurnResult(
+            Guid.CreateVersion7(), "How about ৮৫০?", false, null, NegotiationStatus.Active);
+
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        var metric = await _db.PilotInteractionMetrics.AsNoTracking()
+            .SingleAsync(m => m.BusinessId == BusinessA);
+        Assert.Null(metric.NegotiationOutcome);
     }
 
     [Fact]
@@ -843,6 +918,63 @@ public class InboxServiceTests : IDisposable
         Assert.Equal(ResultError.Validation, result.Error);
     }
 
+    // --- refresh customer name --------------------------------------------------------------
+
+    [Fact]
+    public async Task Refreshing_updates_the_customer_name_when_the_lookup_succeeds()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _profileClient.NextName = "Karim Hossain";
+
+        var result = await CreateService(BusinessA).RefreshCustomerNameAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Karim Hossain", result.Value!.CustomerName);
+        Assert.Equal("Karim Hossain", (await _db.Conversations.AsNoTracking()
+            .FirstAsync(c => c.Id == id)).CustomerName);
+    }
+
+    [Fact]
+    public async Task Refreshing_without_a_connected_page_still_succeeds_and_leaves_the_name_null()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessB);
+        _profileClient.NextName = "Should not be used";
+
+        var result = await CreateService(BusinessB).RefreshCustomerNameAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value!.CustomerName);
+        Assert.Equal(0, _profileClient.CallCount);
+    }
+
+    // --- set customer name (manual) -----------------------------------------------------------
+
+    [Fact]
+    public async Task Setting_the_customer_name_by_hand_persists_it()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+
+        var result = await CreateService(BusinessA)
+            .SetCustomerNameAsync(id, "  Karim Hossain  ");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Karim Hossain", result.Value!.CustomerName);
+        Assert.Equal("Karim Hossain", (await _db.Conversations.AsNoTracking()
+            .FirstAsync(c => c.Id == id)).CustomerName);
+    }
+
+    [Fact]
+    public async Task Setting_a_blank_customer_name_clears_it_back_to_null()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        await CreateService(BusinessA).SetCustomerNameAsync(id, "Karim Hossain");
+
+        var result = await CreateService(BusinessA).SetCustomerNameAsync(id, "   ");
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value!.CustomerName);
+    }
+
     // --- tenant isolation ------------------------------------------------------------------
 
     [Fact]
@@ -863,9 +995,96 @@ public class InboxServiceTests : IDisposable
         Assert.False(sendResult.IsSuccess);
         Assert.Equal(ResultError.NotFound, sendResult.Error);
 
+        var refreshResult = await CreateService(BusinessB).RefreshCustomerNameAsync(id);
+        Assert.False(refreshResult.IsSuccess);
+        Assert.Equal(ResultError.NotFound, refreshResult.Error);
+
+        var renameResult = await CreateService(BusinessB).SetCustomerNameAsync(id, "Someone Else");
+        Assert.False(renameResult.IsSuccess);
+        Assert.Equal(ResultError.NotFound, renameResult.Error);
+
         var listResult = await CreateService(BusinessB).ListAsync(1, 20, null, null);
         Assert.True(listResult.IsSuccess);
         Assert.Empty(listResult.Value!.Items);
+    }
+
+    // --- delete -----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task DeleteAsync_removes_the_conversation_and_its_messages()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+
+        var result = await CreateService(BusinessA).DeleteAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(await _db.Conversations.AnyAsync(c => c.Id == id));
+        Assert.False(await _db.Messages.AnyAsync(m => m.ConversationId == id));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_returns_not_found_for_a_conversation_that_does_not_exist()
+    {
+        var result = await CreateService(BusinessA).DeleteAsync(Guid.CreateVersion7());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.NotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_does_not_let_a_business_delete_another_businesss_conversation()
+    {
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+
+        var result = await CreateService(BusinessB).DeleteAsync(id);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.NotFound, result.Error);
+
+        // Untouched — a tenant-scoped 404 must never have side effects on another business's data.
+        Assert.True(await _db.Conversations.AnyAsync(c => c.Id == id));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_preserves_negotiation_history_by_unlinking_it_rather_than_deleting_it()
+    {
+        var (product, conversation) = (
+            new Product
+            {
+                BusinessId = BusinessA, Name = "Jamdani Saree", Price = 1000m,
+                StockStatus = StockStatus.InStock, StockQuantity = 5,
+            },
+            new Conversation
+            {
+                BusinessId = BusinessA, Platform = SocialPlatform.Facebook,
+                ExternalThreadId = "psid-neg", CustomerExternalId = "psid-neg",
+                Status = ConversationStatus.Open,
+            });
+
+        _db.Products.Add(product);
+        _db.Conversations.Add(conversation);
+        await _db.SaveChangesAsync();
+
+        var negotiation = new Negotiation
+        {
+            BusinessId = BusinessA,
+            ProductId = product.Id,
+            ConversationId = conversation.Id,
+            CustomerExternalId = "psid-neg",
+            ListedPrice = 1000m,
+            AgreedPrice = 900m,
+            Status = NegotiationStatus.AgreedWithinBounds,
+        };
+        _db.Negotiations.Add(negotiation);
+        await _db.SaveChangesAsync();
+
+        var result = await CreateService(BusinessA).DeleteAsync(conversation.Id);
+
+        Assert.True(result.IsSuccess);
+
+        var savedNegotiation = await _db.Negotiations.AsNoTracking().SingleAsync(n => n.Id == negotiation.Id);
+        Assert.Null(savedNegotiation.ConversationId);
+        Assert.Equal(900m, savedNegotiation.AgreedPrice);
     }
 
     public void Dispose()
@@ -933,6 +1152,21 @@ public class InboxServiceTests : IDisposable
             CallCount++;
 
             return Task.FromResult(NextResult);
+        }
+    }
+
+    private sealed class FakeMessengerProfileClient : IMessengerProfileClient
+    {
+        public string? NextName { get; set; }
+
+        public int CallCount { get; private set; }
+
+        public Task<string?> GetUserNameAsync(
+            string customerExternalId, string pageAccessToken, CancellationToken ct = default)
+        {
+            CallCount++;
+
+            return Task.FromResult(NextName);
         }
     }
 

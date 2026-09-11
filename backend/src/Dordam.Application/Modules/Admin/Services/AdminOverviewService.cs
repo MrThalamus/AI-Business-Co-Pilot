@@ -95,6 +95,79 @@ public class AdminOverviewService(IDordamDbContext db) : IAdminOverviewService
         return Result<AdminPlatformStatsResponse>.Success(stats);
     }
 
+    public async Task<Result<PagedResult<MetaPermissionUsageResponse>>> ListMetaPermissionUsageAsync(
+        int page, int pageSize, string? permission, CancellationToken ct = default)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+
+        var query = db.MetaPermissionUsages.AsNoTracking().IgnoreQueryFilters().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(permission))
+        {
+            query = query.Where(u => u.Permission == permission);
+        }
+
+        // Client-side ordering/paging for the same SQLite-translation reason as everywhere else in
+        // this file — this table stays small for a single-Page-per-business pilot's volume.
+        var rows = await query
+            .Select(u => new MetaPermissionUsageResponse
+            {
+                BusinessId = u.BusinessId,
+                Permission = u.Permission,
+                Endpoint = u.Endpoint,
+                OccurredAtUtc = u.OccurredAtUtc,
+            })
+            .ToListAsync(ct);
+
+        var ordered = rows.OrderByDescending(r => r.OccurredAtUtc).ToList();
+
+        var items = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+
+        return Result<PagedResult<MetaPermissionUsageResponse>>.Success(new PagedResult<MetaPermissionUsageResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = ordered.Count,
+        });
+    }
+
+    public async Task<Result<PilotMetricsSummaryResponse>> GetPilotMetricsSummaryAsync(
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, Guid? businessId, CancellationToken ct = default)
+    {
+        var query = db.PilotInteractionMetrics.AsNoTracking().IgnoreQueryFilters().AsQueryable();
+
+        if (businessId is { } wanted)
+        {
+            query = query.Where(m => m.BusinessId == wanted);
+        }
+
+        // The date range is filtered client-side, same SQLite-in-tests translation limitation as
+        // every other DateTimeOffset-filtered read in this file — a pilot's interaction volume in
+        // any one reporting window stays small enough for this to be cheap.
+        var rows = await query
+            .Select(m => new { m.ConfidenceScore, m.ResponseLatencyMs, m.NegotiationOutcome, m.OccurredAtUtc })
+            .ToListAsync(ct);
+
+        rows = rows.Where(r => r.OccurredAtUtc >= fromUtc && r.OccurredAtUtc <= toUtc).ToList();
+
+        var confidences = rows.Where(r => r.ConfidenceScore.HasValue).Select(r => r.ConfidenceScore!.Value).ToList();
+        var latencies = rows.Where(r => r.ResponseLatencyMs.HasValue).Select(r => r.ResponseLatencyMs!.Value).ToList();
+
+        return Result<PilotMetricsSummaryResponse>.Success(new PilotMetricsSummaryResponse
+        {
+            RangeStartUtc = fromUtc,
+            RangeEndUtc = toUtc,
+            TotalInteractions = rows.Count,
+            AverageConfidence = confidences.Count == 0 ? null : confidences.Average(),
+            AverageResponseLatencyMs = latencies.Count == 0 ? null : latencies.Average(),
+            AcceptedNegotiationCount = rows.Count(r => r.NegotiationOutcome == "accepted"),
+            EscalatedNegotiationCount = rows.Count(r => r.NegotiationOutcome == "escalated"),
+            RejectedNegotiationCount = rows.Count(r => r.NegotiationOutcome == "rejected"),
+        });
+    }
+
     // --- shared query building ------------------------------------------------------------
 
     /// <summary>

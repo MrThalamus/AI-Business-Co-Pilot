@@ -258,6 +258,17 @@ public class FacebookConnectService(
                 "That Facebook account does not administer any Page. A personal profile is not enough — you need a Page.");
         }
 
+        db.MetaPermissionUsages.Add(new MetaPermissionUsage
+        {
+            BusinessId = businessId,
+            Permission = "pages_show_list",
+            Endpoint = nameof(FacebookConnectService) + "." + nameof(ListPagesAsync),
+            OccurredAtUtc = clock.GetUtcNow(),
+        });
+
+        // Nothing else in this read-only method saves — this is the only write it ever makes.
+        await db.SaveChangesAsync(ct);
+
         // Which Page ids are already spoken for. A deliberate cross-business read, safe because
         // Business carries no query filter, and it never reveals which account holds them.
         var pageIds = listing.Pages.Select(p => p.Id).ToList();
@@ -380,6 +391,18 @@ public class FacebookConnectService(
                     + "comments and messages will not reach the inbox until this is retried.",
                 businessId, chosen.Id);
         }
+        else
+        {
+            db.MetaPermissionUsages.Add(new MetaPermissionUsage
+            {
+                BusinessId = businessId,
+                Permission = "pages_manage_metadata",
+                Endpoint = nameof(FacebookConnectService) + "." + nameof(ConnectPageAsync),
+                OccurredAtUtc = clock.GetUtcNow(),
+            });
+
+            await db.SaveChangesAsync(ct);
+        }
 
         logger.LogInformation(
             "Business {BusinessId} connected Facebook Page {PageId}.", businessId, chosen.Id);
@@ -492,14 +515,7 @@ public class FacebookConnectService(
             return Result<bool>.Failure(ResultError.NotFound, "Business not found.");
         }
 
-        business.FacebookPageId = null;
-        business.FacebookPageName = null;
-        business.EncryptedPageAccessToken = null;
-        business.PageTokenExpiresAtUtc = null;
-        business.PageTokenIsValid = false;
-        business.FacebookUserId = null;
-        business.PageConnectedAtUtc = null;
-        business.InstagramAccountId = null;
+        business.ClearFacebookConnection();
 
         await ClearHandshakesAsync(businessId, ct);
         await db.SaveChangesAsync(ct);

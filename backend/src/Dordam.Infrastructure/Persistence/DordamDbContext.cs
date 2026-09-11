@@ -46,8 +46,14 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
 
     public DbSet<ProductEngagementStat> ProductEngagementStats => Set<ProductEngagementStat>();
 
+    public DbSet<PilotInteractionMetric> PilotInteractionMetrics => Set<PilotInteractionMetric>();
+
     public DbSet<FacebookConnectHandshake> FacebookConnectHandshakes =>
         Set<FacebookConnectHandshake>();
+
+    public DbSet<DataDeletionRequest> DataDeletionRequests => Set<DataDeletionRequest>();
+
+    public DbSet<MetaPermissionUsage> MetaPermissionUsages => Set<MetaPermissionUsage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -67,12 +73,15 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
         modelBuilder.Entity<InquiryContact>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<RestockNotification>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<ProductEngagementStat>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
+        modelBuilder.Entity<MetaPermissionUsage>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
+        modelBuilder.Entity<PilotInteractionMetric>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
 
-        // FacebookConnectHandshake is missing from that list deliberately, and it is the one
-        // omission that looks like a mistake. It has a BusinessId, but it is written and read by
-        // the OAuth callback, which arrives from a browser redirect with no token and therefore no
-        // tenant. A filter here would make every callback silently match nothing. Every query
-        // against it carries its own explicit BusinessId predicate instead.
+        // FacebookConnectHandshake and DataDeletionRequest are missing from that list
+        // deliberately, and are the omissions that look like a mistake. Both are written and read
+        // by an anonymous caller — the OAuth callback for one, Meta's own deletion webhook and
+        // whoever it hands the status URL to for the other — arriving with no token and therefore
+        // no tenant. A filter here would make every such call silently match nothing. Every query
+        // against either carries its own explicit predicate instead.
 
         base.OnModelCreating(modelBuilder);
     }

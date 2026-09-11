@@ -2,9 +2,11 @@ using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Admin.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
+using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Marketing;
 using Dordam.Domain.Modules.Negotiations;
 using Dordam.Domain.Modules.Restock;
@@ -202,6 +204,176 @@ public class AdminOverviewServiceTests : IDisposable
         Assert.Equal(1, result.Value.TotalConversationCount);
         Assert.Equal(1, result.Value.TotalCommentsHandledCount);
         Assert.Equal(2, result.Value.SignupsLast30DaysCount);
+    }
+
+    // --- Meta permission usage (App Review evidence) ---------------------------------------
+
+    [Fact]
+    public async Task Meta_permission_usage_is_visible_across_every_business_newest_first()
+    {
+        _db.MetaPermissionUsages.AddRange(
+            new MetaPermissionUsage
+            {
+                BusinessId = BusinessA, Permission = "pages_messaging", Endpoint = "InboxService.SendReplyAsync",
+                OccurredAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10),
+            },
+            new MetaPermissionUsage
+            {
+                BusinessId = BusinessB, Permission = "pages_manage_engagement", Endpoint = "CommentService.ReplyAsync",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.ListMetaPermissionUsageAsync(1, 20, permission: null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value!.TotalCount);
+        // Newest first, and both tenants' rows appear even though this request carries the admin's
+        // own business id, not either seller's — the whole point of this endpoint.
+        Assert.Equal("pages_manage_engagement", result.Value.Items[0].Permission);
+        Assert.Equal(BusinessB, result.Value.Items[0].BusinessId);
+        Assert.Equal(BusinessA, result.Value.Items[1].BusinessId);
+    }
+
+    [Fact]
+    public async Task Meta_permission_usage_filters_to_one_permission_when_asked()
+    {
+        _db.MetaPermissionUsages.AddRange(
+            new MetaPermissionUsage
+            {
+                BusinessId = BusinessA, Permission = "pages_messaging", Endpoint = "InboxService.SendReplyAsync",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            },
+            new MetaPermissionUsage
+            {
+                BusinessId = BusinessA, Permission = "pages_manage_posts", Endpoint = "PostService.PublishAsync",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.ListMetaPermissionUsageAsync(1, 20, permission: "pages_messaging");
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(result.Value!.Items);
+        Assert.Equal("pages_messaging", result.Value.Items[0].Permission);
+    }
+
+    // --- pilot metrics summary --------------------------------------------------------------
+
+    [Fact]
+    public async Task Pilot_metrics_summary_averages_confidence_and_latency_across_tenants()
+    {
+        _db.PilotInteractionMetrics.AddRange(
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "comment", ConfidenceScore = 0.8,
+                ResponseLatencyMs = 1000, OccurredAtUtc = DateTimeOffset.UtcNow,
+            },
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessB, Channel = "dm", ConfidenceScore = 0.6,
+                ResponseLatencyMs = 2000, OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPilotMetricsSummaryAsync(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), businessId: null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value!.TotalInteractions);
+        Assert.Equal(0.7, result.Value.AverageConfidence);
+        Assert.Equal(1500, result.Value.AverageResponseLatencyMs);
+    }
+
+    [Fact]
+    public async Task Pilot_metrics_summary_counts_negotiation_outcomes()
+    {
+        _db.PilotInteractionMetrics.AddRange(
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "dm", NegotiationOutcome = "accepted",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            },
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "dm", NegotiationOutcome = "escalated",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            },
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "dm", NegotiationOutcome = "rejected",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            },
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "dm", NegotiationOutcome = "accepted",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPilotMetricsSummaryAsync(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), businessId: null);
+
+        Assert.Equal(2, result.Value!.AcceptedNegotiationCount);
+        Assert.Equal(1, result.Value.EscalatedNegotiationCount);
+        Assert.Equal(1, result.Value.RejectedNegotiationCount);
+    }
+
+    [Fact]
+    public async Task Pilot_metrics_summary_excludes_rows_outside_the_date_range()
+    {
+        _db.PilotInteractionMetrics.AddRange(
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "comment", ConfidenceScore = 0.9,
+                OccurredAtUtc = DateTimeOffset.UtcNow.AddDays(-60),
+            },
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "comment", ConfidenceScore = 0.9,
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPilotMetricsSummaryAsync(
+            DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow.AddDays(1), businessId: null);
+
+        Assert.Equal(1, result.Value!.TotalInteractions);
+    }
+
+    [Fact]
+    public async Task Pilot_metrics_summary_can_be_narrowed_to_one_business()
+    {
+        _db.PilotInteractionMetrics.AddRange(
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessA, Channel = "comment", ConfidenceScore = 0.9,
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            },
+            new PilotInteractionMetric
+            {
+                BusinessId = BusinessB, Channel = "comment", ConfidenceScore = 0.5,
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPilotMetricsSummaryAsync(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), businessId: BusinessA);
+
+        Assert.Equal(1, result.Value!.TotalInteractions);
+        Assert.Equal(0.9, result.Value.AverageConfidence);
+    }
+
+    [Fact]
+    public async Task Pilot_metrics_summary_with_no_data_returns_null_averages_not_an_error()
+    {
+        var result = await _service.GetPilotMetricsSummaryAsync(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), businessId: null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value!.TotalInteractions);
+        Assert.Null(result.Value.AverageConfidence);
+        Assert.Null(result.Value.AverageResponseLatencyMs);
     }
 
     public void Dispose()

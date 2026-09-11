@@ -108,6 +108,10 @@ public class AnalyticsService(IDordamDbContext db, ITenantProvider tenant) : IAn
 
         var since = DateTimeOffset.UtcNow.AddDays(-TrendWindowDays);
 
+        // Calendar-day boundary in UTC — see NegotiationsToday's doc comment for why UTC rather
+        // than a seller-local day.
+        var todayStartUtc = new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.Date, TimeSpan.Zero);
+
         // Comment/inbox volume trends are businesswide activity, not limited to product-linked
         // rows — a comment or DM can arrive before the AI (or the owner) ever pins it to a
         // product, and the trend is meant to show overall load, not just catalog-attributed load.
@@ -171,6 +175,7 @@ public class AnalyticsService(IDordamDbContext db, ITenantProvider tenant) : IAn
             NegotiationsAgreedCount = agreed.Count,
             NegotiationsEscalatedCount = negotiations.Count(n => n.Status == NegotiationStatus.EscalatedBelowFloor),
             NegotiationsLast7Days = negotiations.Count(n => n.CreatedAtUtc >= since),
+            NegotiationsToday = negotiations.Count(n => n.CreatedAtUtc >= todayStartUtc),
             AverageDiscountPercent = averageDiscountPercent,
             StaleProducts = staleProducts,
             TopNegotiatedProducts = topNegotiated,

@@ -72,6 +72,47 @@ public class InboxController(IInboxService inbox) : ApiControllerBase
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }
 
+    /// <summary>Permanent — see <see cref="IInboxService.DeleteAsync"/> for what does and does not go with it.</summary>
+    [HttpDelete("conversations/{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        var result = await inbox.DeleteAsync(id, ct);
+
+        return result.IsSuccess ? NoContent() : Problem(result);
+    }
+
+    /// <summary>
+    /// Re-attempts the Messenger profile lookup right now instead of waiting for the customer's
+    /// next message. Always 200, even when the name is still null afterward — see
+    /// <see cref="IInboxService.RefreshCustomerNameAsync"/>.
+    /// </summary>
+    [HttpPost("conversations/{id:guid}/refresh-customer-name")]
+    [ProducesResponseType<ConversationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RefreshCustomerName(Guid id, CancellationToken ct)
+    {
+        var result = await inbox.RefreshCustomerNameAsync(id, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
+    /// <summary>
+    /// The owner naming the customer by hand — see <see cref="IInboxService.SetCustomerNameAsync"/>
+    /// for why this, not the Graph lookup, is the reliable path in practice.
+    /// </summary>
+    [HttpPatch("conversations/{id:guid}/customer-name")]
+    [ProducesResponseType<ConversationResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetCustomerName(
+        Guid id, SetCustomerNameRequest request, CancellationToken ct)
+    {
+        var result = await inbox.SetCustomerNameAsync(id, request.Name, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
     /// <summary>The DM auto-send audit trail — every reply sent without the owner reviewing it first.</summary>
     [HttpGet("auto-sent-log")]
     [ProducesResponseType<Application.Common.Models.PagedResult<AutoSentMessageLogResponse>>(StatusCodes.Status200OK)]

@@ -106,4 +106,23 @@ public class Business : BaseEntity
     /// </summary>
     public bool IsFacebookConnected =>
         FacebookPageId is not null && EncryptedPageAccessToken is not null && PageTokenIsValid;
+
+    /// <summary>
+    /// Erases every field this Facebook connection wrote — the one place that list is kept, so an
+    /// owner-initiated disconnect and a Meta-initiated data deletion request can never clear a
+    /// different set of fields from each other. Leaves everything else on the business (its own
+    /// login, products, negotiation history) untouched: that data belongs to the seller, not to
+    /// the Facebook relationship, and neither disconnect flow is a request to erase it.
+    /// </summary>
+    public void ClearFacebookConnection()
+    {
+        FacebookPageId = null;
+        FacebookPageName = null;
+        EncryptedPageAccessToken = null;
+        PageTokenExpiresAtUtc = null;
+        PageTokenIsValid = false;
+        FacebookUserId = null;
+        PageConnectedAtUtc = null;
+        InstagramAccountId = null;
+    }
 }
