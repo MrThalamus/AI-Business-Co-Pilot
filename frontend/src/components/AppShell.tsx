@@ -6,7 +6,9 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Logo } from '@/components/Logo';
 import { Wordmark } from '@/components/Wordmark';
+import * as authApi from '@/lib/api/auth';
 import * as integrationsApi from '@/lib/api/integrations';
+import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
 
@@ -34,6 +36,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { business, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
 
   // Client-side route guard: this backend hands out a bearer token, not an httpOnly cookie, so
   // there is nothing for server-side middleware to check — the guard has to live here instead.
@@ -83,6 +87,27 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     .toUpperCase();
 
   const connection = connectionQuery.data;
+
+  // Google-linked accounts are always already verified (see BusinessProfileResponse.isEmailVerified's
+  // doc) — hasPassword narrows this to the one case where there is actually a link left unclicked.
+  const needsEmailVerification = business.hasPassword && !business.isEmailVerified;
+
+  async function handleResendVerification() {
+    setResendState('sending');
+    setResendMessage(null);
+
+    try {
+      // Narrowed by the `if (!business) return null` guard above, but TypeScript does not carry
+      // that narrowing into a nested function declaration — safe regardless, since this function
+      // is never reachable except from JSX rendered after that same guard.
+      const result = await authApi.resendVerificationEmail({ email: business!.email });
+      setResendMessage(result.message);
+      setResendState('sent');
+    } catch (err) {
+      setResendMessage(err instanceof ApiError ? err.message : 'Could not send that right now.');
+      setResendState('idle');
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -166,6 +191,30 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="top-actions"><input className="search" placeholder="Search products, customers..."/><button className="icon-button" aria-label="Notifications">♢</button><button className="icon-button" aria-label="Help">?</button></div>
         </header>
+        {needsEmailVerification && (
+          <div style={{ padding: '14px 30px 0' }}>
+            <div className="alert amber" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <span>
+                {resendState === 'sent'
+                  ? resendMessage
+                  : `Verify ${business.email} to keep full access to your account.`}
+              </span>
+              {resendState !== 'sent' && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={resendState === 'sending'}
+                  onClick={handleResendVerification}
+                >
+                  {resendState === 'sending' ? 'Sending…' : 'Resend verification email'}
+                </button>
+              )}
+            </div>
+            {resendState === 'idle' && resendMessage && (
+              <div className="alert red" style={{ marginTop: 8 }}>{resendMessage}</div>
+            )}
+          </div>
+        )}
         {children}
       </main>
     </div>

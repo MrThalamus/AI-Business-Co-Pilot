@@ -2,6 +2,7 @@ using Dordam.Application.Modules.Auth.Dtos;
 using Dordam.Application.Modules.Auth.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Dordam.Api.Controllers;
 
@@ -32,6 +33,56 @@ public class AuthController(IAuthService authService) : ApiControllerBase
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
     {
         var result = await authService.LoginAsync(request, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
+    /// <summary>
+    /// Signs in (or signs up, on first use) with a Google ID token the frontend obtained from
+    /// Google Identity Services. Issues the exact same token Register/Login do — nothing else in
+    /// the app has to know or care which path a session came from.
+    /// </summary>
+    [HttpPost("google")]
+    [AllowAnonymous]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GoogleSignIn(GoogleSignInRequest request, CancellationToken ct)
+    {
+        var result = await authService.GoogleSignInAsync(request, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
+    /// <summary>
+    /// Consumes the token from a verification email's link. Anonymous, and rate-limited the same as
+    /// the OAuth callback — both are anonymous endpoints with a real side effect.
+    /// </summary>
+    [HttpPost("verify-email")]
+    [AllowAnonymous]
+    [EnableRateLimiting("email-verification")]
+    [ProducesResponseType<VerifyEmailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> VerifyEmail(VerifyEmailRequest request, CancellationToken ct)
+    {
+        var result = await authService.VerifyEmailAsync(request, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
+    /// <summary>
+    /// Asks for a fresh verification link. Always 200s with the same generic message — see
+    /// AuthService.ResendVerificationEmailAsync's doc — except a cooldown still running, which is
+    /// this app's own state rather than anything about the account.
+    /// </summary>
+    [HttpPost("resend-verification")]
+    [AllowAnonymous]
+    [EnableRateLimiting("email-verification")]
+    [ProducesResponseType<ResendVerificationEmailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ResendVerification(ResendVerificationEmailRequest request, CancellationToken ct)
+    {
+        var result = await authService.ResendVerificationEmailAsync(request, ct);
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }

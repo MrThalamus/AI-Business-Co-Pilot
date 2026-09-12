@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, CircleAlert } from 'lucide-react';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
@@ -16,6 +17,13 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  function redirectAfterSignIn() {
+    // Platform admins have no products/inbox/etc. of their own — send them straight to their own
+    // control panel instead of the empty seller dashboard.
+    const business = readStoredAuth()?.business;
+    router.push(business?.role === 'Admin' ? '/admin' : '/overview');
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
@@ -23,11 +31,7 @@ export default function Login() {
 
     try {
       await login({ email, password });
-
-      // Platform admins have no products/inbox/etc. of their own — send them straight to their
-      // own control panel instead of the empty seller dashboard.
-      const business = readStoredAuth()?.business;
-      router.push(business?.role === 'Admin' ? '/admin' : '/overview');
+      redirectAfterSignIn();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not sign in. Try again.');
     } finally {
@@ -104,6 +108,16 @@ export default function Login() {
             )}
           </button>
         </form>
+
+        <div className="mt-6 flex items-center gap-3 text-[12.5px] text-ink/50">
+          <span className="h-px flex-1 bg-rule" />
+          or
+          <span className="h-px flex-1 bg-rule" />
+        </div>
+
+        <div className="mt-5">
+          <GoogleSignInButton onSuccess={redirectAfterSignIn} onError={setError} />
+        </div>
       </div>
 
       <p className="mt-6 text-center text-[14.5px] text-ink/70">

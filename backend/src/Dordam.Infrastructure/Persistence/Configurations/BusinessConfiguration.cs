@@ -14,7 +14,11 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
 
         builder.Property(b => b.OwnerName).HasMaxLength(200).IsRequired();
         builder.Property(b => b.Email).HasMaxLength(320).IsRequired();
-        builder.Property(b => b.PasswordHash).HasMaxLength(500).IsRequired();
+
+        // Not required: null for a Google-only account — see the property's own doc.
+        builder.Property(b => b.PasswordHash).HasMaxLength(500);
+
+        builder.Property(b => b.GoogleId).HasMaxLength(64);
         builder.Property(b => b.BusinessName).HasMaxLength(200).IsRequired();
         builder.Property(b => b.PhoneNumber).HasMaxLength(32);
 
@@ -39,6 +43,13 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
         builder.Ignore(b => b.IsFacebookConnected);
 
         builder.HasIndex(b => b.Email).IsUnique();
+
+        // Unique among linked accounts only — most rows have no Google account at all, and a
+        // filtered index (rather than a plain unique one) is what lets every one of those nulls
+        // coexist instead of all colliding on the first.
+        builder.HasIndex(b => b.GoogleId)
+            .IsUnique()
+            .HasFilter("\"GoogleId\" IS NOT NULL");
 
         // Unique among live connections only. This makes "one Page belongs to one business" a
         // database invariant rather than a check the connect path has to remember to run, and the

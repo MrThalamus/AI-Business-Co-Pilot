@@ -21,6 +21,7 @@ public abstract class ApiControllerBase : ControllerBase
             ResultError.NotFound => StatusCodes.Status404NotFound,
             ResultError.Conflict => StatusCodes.Status409Conflict,
             ResultError.Unavailable => StatusCodes.Status503ServiceUnavailable,
+            ResultError.TooManyRequests => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status500InternalServerError,
         });
 }

@@ -55,6 +55,8 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
 
     public DbSet<MetaPermissionUsage> MetaPermissionUsages => Set<MetaPermissionUsage>();
 
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(DordamDbContext).Assembly);
@@ -76,12 +78,14 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
         modelBuilder.Entity<MetaPermissionUsage>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<PilotInteractionMetric>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
 
-        // FacebookConnectHandshake and DataDeletionRequest are missing from that list
-        // deliberately, and are the omissions that look like a mistake. Both are written and read
-        // by an anonymous caller — the OAuth callback for one, Meta's own deletion webhook and
-        // whoever it hands the status URL to for the other — arriving with no token and therefore
-        // no tenant. A filter here would make every such call silently match nothing. Every query
-        // against either carries its own explicit predicate instead.
+        // FacebookConnectHandshake, DataDeletionRequest and EmailVerificationToken are missing from
+        // that list deliberately, and are the omissions that look like a mistake. All three are
+        // written and read by an anonymous caller — the OAuth callback for the first, Meta's own
+        // deletion webhook and whoever it hands the status URL to for the second, and whoever
+        // clicks the link in a verification email (which may not be the browser that is signed in,
+        // or any signed-in browser at all) for the third — arriving with no token and therefore no
+        // tenant. A filter here would make every such call silently match nothing. Every query
+        // against any of them carries its own explicit predicate instead.
 
         base.OnModelCreating(modelBuilder);
     }

@@ -18,7 +18,27 @@ public class Business : BaseEntity
 
     public string Email { get; set; } = null!;
 
-    public string PasswordHash { get; set; } = null!;
+    /// <summary>
+    /// Null for an account that has only ever signed in with Google — there is no password to
+    /// verify, and <see cref="Auth.Services.AuthService.LoginAsync"/> checks this before ever
+    /// calling the hasher rather than trying to verify a password against a hash that isn't one.
+    /// </summary>
+    public string? PasswordHash { get; set; }
+
+    /// <summary>
+    /// Google's stable subject id for this account, once linked. Looked up by email first (see
+    /// AuthService.GoogleSignInAsync), so this is what stops a second Google account from ever
+    /// quietly taking over a business it does not already own — a mismatch here is refused, not
+    /// overwritten.
+    /// </summary>
+    public string? GoogleId { get; set; }
+
+    /// <summary>
+    /// True the moment Google vouches for the email (sign-up or a later linked sign-in) — Google
+    /// has already done that verification, so there is nothing for this app to re-check. False by
+    /// default for a fresh email/password registration until it completes its own verification.
+    /// </summary>
+    public bool IsEmailVerified { get; set; }
 
     /// <summary>
     /// Always <see cref="UserRole.Owner"/> for a business that registered itself — only the

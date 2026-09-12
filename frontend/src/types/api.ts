@@ -106,6 +106,29 @@ export interface LoginRequest {
   password: string;
 }
 
+/** What the frontend sends after Google Identity Services signs the owner in client-side. */
+export interface GoogleSignInRequest {
+  idToken: string;
+}
+
+/** The token from the link in a verification email. */
+export interface VerifyEmailRequest {
+  token: string;
+}
+
+export interface VerifyEmailResponse {
+  email: string;
+}
+
+/** Asks for a fresh verification link — the register form's email, not a signed-in call. */
+export interface ResendVerificationEmailRequest {
+  email: string;
+}
+
+export interface ResendVerificationEmailResponse {
+  message: string;
+}
+
 export type AiLanguage = 'bangla' | 'banglish' | 'english';
 
 export interface BusinessProfileResponse {
@@ -114,6 +137,10 @@ export interface BusinessProfileResponse {
   ownerName: string;
   businessName: string;
   phoneNumber: string | null;
+  /** True once Google has vouched for this email, or email/password verification has completed. */
+  isEmailVerified: boolean;
+  /** False for a Google-only account that has never set a password. */
+  hasPassword: boolean;
   negotiationEnabled: boolean;
   commentAutoReplyEnabled: boolean;
   dmAutoReplyEnabled: boolean;

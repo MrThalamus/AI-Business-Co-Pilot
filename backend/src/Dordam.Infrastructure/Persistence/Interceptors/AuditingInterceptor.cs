@@ -8,7 +8,7 @@ namespace Dordam.Infrastructure.Persistence.Interceptors;
 /// Stamps <see cref="BaseEntity.CreatedAtUtc"/> and <see cref="BaseEntity.UpdatedAtUtc"/> on save,
 /// so no handler has to remember to set them.
 /// </summary>
-public class AuditingInterceptor : SaveChangesInterceptor
+public class AuditingInterceptor(TimeProvider clock) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(
         DbContextEventData eventData,
@@ -27,14 +27,14 @@ public class AuditingInterceptor : SaveChangesInterceptor
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    private static void Stamp(DbContext? context)
+    private void Stamp(DbContext? context)
     {
         if (context is null)
         {
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
 
         foreach (var entry in context.ChangeTracker.Entries<BaseEntity>())
         {

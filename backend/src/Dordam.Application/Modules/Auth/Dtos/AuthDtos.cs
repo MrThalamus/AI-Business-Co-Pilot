@@ -40,6 +40,41 @@ public class LoginRequest
     public string Password { get; set; } = null!;
 }
 
+/// <summary>
+/// The one thing the frontend sends after Google Identity Services signs the owner in client-side
+/// — this app never sees a Google password or session, only the ID token it verifies itself.
+/// </summary>
+public class GoogleSignInRequest
+{
+    [Required]
+    public string IdToken { get; set; } = null!;
+}
+
+/// <summary>The token from the link in a verification email.</summary>
+public class VerifyEmailRequest
+{
+    [Required]
+    public string Token { get; set; } = null!;
+}
+
+/// <summary>Confirms which address just got verified, so the frontend can say so by name.</summary>
+public record VerifyEmailResponse(string Email);
+
+/// <summary>Asks for a fresh verification link — the register form's email, not a signed-in call.</summary>
+public class ResendVerificationEmailRequest
+{
+    [Required]
+    [EmailAddress]
+    [MaxLength(320)]
+    public string Email { get; set; } = null!;
+}
+
+/// <summary>
+/// The same message whether the email exists, is already verified, or genuinely just got a new
+/// link — see AuthService.ResendVerificationEmailAsync's own doc for why.
+/// </summary>
+public record ResendVerificationEmailResponse(string Message);
+
 /// <summary>What the frontend stores after a successful register or login.</summary>
 public class AuthResponse
 {
@@ -65,6 +100,16 @@ public class BusinessProfileResponse
     public string BusinessName { get; set; } = null!;
 
     public string? PhoneNumber { get; set; }
+
+    /// <summary>
+    /// True once Google has vouched for this email, or the account has completed its own
+    /// email/password verification. Google-linked accounts are always true from the moment they
+    /// first sign in — see Business.GoogleId's doc.
+    /// </summary>
+    public bool IsEmailVerified { get; set; }
+
+    /// <summary>True once a password has been set on this account — false for a Google-only sign-up.</summary>
+    public bool HasPassword { get; set; }
 
     public bool NegotiationEnabled { get; set; }
 

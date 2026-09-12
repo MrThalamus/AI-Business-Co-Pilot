@@ -22,6 +22,7 @@ if (DeploymentConfiguration.ResolveBindingUrl(builder.Configuration) is { } bind
 const string FrontendCors = "frontend";
 const string OAuthCallbackLimiter = "oauth-callback";
 const string MetaWebhookLimiter = "meta-webhook";
+const string EmailVerificationLimiter = "email-verification";
 
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
@@ -77,6 +78,17 @@ builder.Services.AddRateLimiter(options =>
     options.AddFixedWindowLimiter(MetaWebhookLimiter, limiter =>
     {
         limiter.PermitLimit = 120;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+
+    // Shared by verify-email and resend-verification. This is a coarse, whole-endpoint backstop —
+    // the per-account cooldown that actually stops one inbox being spammed lives in
+    // AuthService.ResendVerificationEmailAsync itself, where it can key off the account rather than
+    // the caller's IP.
+    options.AddFixedWindowLimiter(EmailVerificationLimiter, limiter =>
+    {
+        limiter.PermitLimit = 20;
         limiter.Window = TimeSpan.FromMinutes(1);
         limiter.QueueLimit = 0;
     });

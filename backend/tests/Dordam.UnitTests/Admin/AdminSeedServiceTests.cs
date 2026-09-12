@@ -43,7 +43,7 @@ public class AdminSeedServiceTests : IDisposable
         var admin = await _db.Businesses.SingleAsync(b => b.Email == "admin@dordam.app");
 
         Assert.Equal(UserRole.Admin, admin.Role);
-        Assert.True(_hasher.Verify("SuperSecret#2026", admin.PasswordHash));
+        Assert.True(_hasher.Verify("SuperSecret#2026", admin.PasswordHash!));
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public class AdminSeedServiceTests : IDisposable
         var stored = await _db.Businesses.SingleAsync(b => b.Email == "admin@dordam.app");
 
         Assert.Equal(UserRole.Owner, stored.Role);
-        Assert.True(_hasher.Verify("OriginalPassword#1", stored.PasswordHash));
+        Assert.True(_hasher.Verify("OriginalPassword#1", stored.PasswordHash!));
     }
 
     public void Dispose()

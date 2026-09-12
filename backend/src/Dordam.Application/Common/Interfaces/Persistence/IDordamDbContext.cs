@@ -53,5 +53,11 @@ public interface IDordamDbContext
 
     DbSet<MetaPermissionUsage> MetaPermissionUsages { get; }
 
+    /// <summary>
+    /// Unfiltered for the same reason as <see cref="FacebookConnectHandshakes"/> — the confirm and
+    /// resend endpoints run with no tenant, before or independent of any signed-in session.
+    /// </summary>
+    DbSet<EmailVerificationToken> EmailVerificationTokens { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

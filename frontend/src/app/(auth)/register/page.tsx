@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, Check, CircleAlert } from 'lucide-react';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 
@@ -41,6 +42,10 @@ export default function Register() {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function handleGoogleSuccess() {
+    router.push('/connect-facebook');
   }
 
   return (
@@ -168,6 +173,16 @@ export default function Register() {
             )}
           </button>
         </form>
+
+        <div className="mt-6 flex items-center gap-3 text-[12.5px] text-ink/50">
+          <span className="h-px flex-1 bg-rule" />
+          or
+          <span className="h-px flex-1 bg-rule" />
+        </div>
+
+        <div className="mt-5">
+          <GoogleSignInButton onSuccess={handleGoogleSuccess} onError={setError} />
+        </div>
 
         <ul className="sp-rule-top mt-6 flex list-none flex-wrap items-center gap-x-5 gap-y-2 pt-5">
           {ASSURANCES.map((line) => (

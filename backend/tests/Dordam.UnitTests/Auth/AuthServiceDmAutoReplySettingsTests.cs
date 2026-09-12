@@ -1,3 +1,4 @@
+using Dordam.Application.Common.Interfaces.Notifications;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Modules.Auth.Dtos;
 using Dordam.Application.Modules.Auth.Services;
@@ -7,6 +8,7 @@ using Dordam.Infrastructure.Identity.Jwt;
 using Dordam.Infrastructure.Identity.Passwords;
 using Dordam.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Dordam.UnitTests.Auth;
@@ -61,7 +63,9 @@ public class AuthServiceDmAutoReplySettingsTests : IDisposable
         new(_db, new PasswordHasher(), new JwtTokenService(Options.Create(new JwtOptions
         {
             SigningKey = "unit-test-signing-key-unit-test-signing-key",
-        })), new FixedTenant(tenantId));
+        })), new FakeGoogleTokenVerifier(), new FixedTenant(tenantId),
+            new FakeEmailSender(), new FakeEmailVerificationSettings(), TimeProvider.System,
+            NullLogger<AuthService>.Instance);
 
     [Fact]
     public async Task A_freshly_seeded_business_defaults_to_disabled_with_a_strict_threshold()
@@ -118,5 +122,28 @@ public class AuthServiceDmAutoReplySettingsTests : IDisposable
     private sealed class FixedTenant(Guid? businessId) : ITenantProvider
     {
         public Guid? BusinessId { get; } = businessId;
+    }
+
+    private sealed class FakeGoogleTokenVerifier : IGoogleTokenVerifier
+    {
+        public GoogleTokenVerificationResult? Next { get; set; }
+
+        public Task<GoogleTokenVerificationResult?> VerifyAsync(string idToken, CancellationToken ct = default) =>
+            Task.FromResult(Next);
+    }
+
+    private sealed class FakeEmailSender : IEmailSender
+    {
+        public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken ct = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class FakeEmailVerificationSettings : IEmailVerificationSettings
+    {
+        public string FrontendBaseUrl => "http://localhost:3000";
+
+        public TimeSpan TokenLifetime => TimeSpan.FromHours(24);
+
+        public TimeSpan ResendCooldown => TimeSpan.FromSeconds(60);
     }
 }

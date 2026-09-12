@@ -1,6 +1,7 @@
 using Dordam.Application.Common.Interfaces.Ai;
 using Dordam.Application.Common.Interfaces.Imaging;
 using Dordam.Application.Common.Interfaces.Meta;
+using Dordam.Application.Common.Interfaces.Notifications;
 using Dordam.Application.Common.Interfaces.Persistence;
 using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Interfaces.Storage;
@@ -9,6 +10,7 @@ using Dordam.Infrastructure.Ai.Providers;
 using Dordam.Infrastructure.BackgroundJobs.Jobs;
 using Dordam.Infrastructure.Configuration;
 using Dordam.Infrastructure.Identity.Admin;
+using Dordam.Infrastructure.Identity.Google;
 using Dordam.Infrastructure.Identity.Jwt;
 using Dordam.Infrastructure.Identity.Passwords;
 using Dordam.Infrastructure.Imaging.Providers;
@@ -17,6 +19,7 @@ using Dordam.Infrastructure.Integrations.Meta.Graph.Messenger;
 using Dordam.Infrastructure.Integrations.Meta.Graph.Pages;
 using Dordam.Infrastructure.Integrations.Meta.Graph.Posts;
 using Dordam.Infrastructure.Integrations.Meta.OAuth;
+using Dordam.Infrastructure.Notifications.Resend;
 using Dordam.Infrastructure.Persistence;
 using Dordam.Infrastructure.Persistence.Interceptors;
 using Dordam.Infrastructure.Security.TokenProtection;
@@ -45,7 +48,11 @@ public static class DependencyInjection
         services.Configure<RemoveBgOptions>(configuration.GetSection(RemoveBgOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
         services.Configure<MetaOptions>(configuration.GetSection(MetaOptions.SectionName));
+        services.Configure<GoogleOptions>(configuration.GetSection(GoogleOptions.SectionName));
         services.Configure<SecurityOptions>(configuration.GetSection(SecurityOptions.SectionName));
+        services.Configure<ResendOptions>(configuration.GetSection(ResendOptions.SectionName));
+        services.Configure<EmailVerificationOptions>(
+            configuration.GetSection(EmailVerificationOptions.SectionName));
 
         // Fails here, at startup, rather than on the first Graph call. A bad or missing token key
         // makes every stored Page token unreadable, and that failure is graceful by design — which
@@ -83,7 +90,15 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
         services.AddScoped<IAdminSeedService, AdminSeedService>();
+        services.AddSingleton<IEmailVerificationSettings, EmailVerificationSettings>();
+
+        services.AddHttpClient<IEmailSender, ResendEmailSender>(client =>
+        {
+            client.BaseAddress = new Uri("https://api.resend.com/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
 
         // Data Protection still backs the short-lived OAuth state below. Both calls matter:
         //

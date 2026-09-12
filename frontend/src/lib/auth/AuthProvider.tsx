@@ -9,6 +9,7 @@ interface AuthContextValue {
   business: BusinessProfileResponse | null;
   login: (request: LoginRequest) => Promise<void>;
   register: (request: RegisterRequest) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   logout: () => void;
   refreshBusiness: () => Promise<void>;
 }
@@ -38,6 +39,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeStoredAuth({ accessToken: result.accessToken, business: result.business });
   }, []);
 
+  const loginWithGoogle = useCallback(async (idToken: string) => {
+    const result = await authApi.googleSignIn({ idToken });
+    writeStoredAuth({ accessToken: result.accessToken, business: result.business });
+  }, []);
+
   const logout = useCallback(() => {
     writeStoredAuth(null);
   }, []);
@@ -52,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ business, login, register, logout, refreshBusiness }}>
+    <AuthContext.Provider value={{ business, login, register, loginWithGoogle, logout, refreshBusiness }}>
       {children}
     </AuthContext.Provider>
   );

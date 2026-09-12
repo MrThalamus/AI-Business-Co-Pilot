@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="12.40.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.1" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.68.0" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.11" />
     <!-- ITimeLimitedDataProtector, which carries the OAuth state's expiry inside the ciphertext. -->
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="10.0.11" />

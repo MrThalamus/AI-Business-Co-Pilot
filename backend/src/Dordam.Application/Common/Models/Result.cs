@@ -11,6 +11,9 @@ public enum ResultError
 
     /// <summary>A dependency we do not control is down or misconfigured. Retrying may work.</summary>
     Unavailable = 5,
+
+    /// <summary>The caller is inside a cooldown of its own making, e.g. a resend sent too soon.</summary>
+    TooManyRequests = 6,
 }
 
 /// <summary>
