@@ -98,6 +98,22 @@ public class GraphPostCommentsReader(
                     createdTime = parsed.ToUnixTimeSeconds();
                 }
 
+                // Temporary diagnostic: the ingest service silently drops anything missing message
+                // or senderId as "malformed" with no detail on which field was absent. This pins
+                // down whether Graph is withholding `from` specifically — the same shape a
+                // permissions/access-level gate on pages_read_engagement would produce — versus
+                // some other field, before this line is removed once the cause is confirmed.
+                if (string.IsNullOrWhiteSpace(message) || string.IsNullOrWhiteSpace(senderId))
+                {
+                    logger.LogInformation(
+                        "Comment {CommentId} on post {PostId}: message present={HasMessage}, "
+                            + "from present={HasFrom}, senderId present={HasSenderId}.",
+                        id, postExternalId,
+                        !string.IsNullOrWhiteSpace(message),
+                        item.TryGetProperty("from", out _),
+                        !string.IsNullOrWhiteSpace(senderId));
+                }
+
                 results.Add(new PolledComment(id, message, senderId, senderName, createdTime));
             }
 
