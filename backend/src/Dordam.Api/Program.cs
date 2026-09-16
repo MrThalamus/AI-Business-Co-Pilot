@@ -1,4 +1,5 @@
-﻿using Dordam.Api.Configuration;
+﻿using Dordam.Api.BackgroundJobs;
+using Dordam.Api.Configuration;
 using Dordam.Api.Extensions;
 using Dordam.Api.Middleware;
 using Dordam.Api.Security;
@@ -34,6 +35,10 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddDordamAuthentication(builder.Configuration);
 builder.Services.AddDordamSwagger();
+
+// Fallback comment delivery for a Page whose app cannot yet receive Meta's webhook push — see
+// CommentPollingJob's own doc comment. Off unless CommentPolling__Enabled=true.
+builder.Services.AddHostedService<CommentPollingJob>();
 
 var allowedOrigins = DeploymentConfiguration.ResolveAllowedOrigins(builder.Configuration);
 

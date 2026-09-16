@@ -60,6 +60,7 @@ public static class DependencyInjection
         ConfiguredKeyTokenProtector.DeriveKey(
             configuration[$"{SecurityOptions.SectionName}:{nameof(SecurityOptions.TokenEncryptionKey)}"]);
         services.Configure<KeepAliveOptions>(configuration.GetSection(KeepAliveOptions.SectionName));
+        services.Configure<CommentPollingOptions>(configuration.GetSection(CommentPollingOptions.SectionName));
 
         services.AddSingleton<AuditingInterceptor>();
 
@@ -184,6 +185,9 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(30));
 
         services.AddHttpClient<ICommentReplier, GraphCommentReplier>(client =>
+            client.Timeout = TimeSpan.FromSeconds(30));
+
+        services.AddHttpClient<IPostCommentsReader, GraphPostCommentsReader>(client =>
             client.Timeout = TimeSpan.FromSeconds(30));
 
         services.AddHttpClient<ICommentPrivateReplySender, GraphCommentPrivateReplySender>(client =>
