@@ -39,3 +39,5 @@ ENV DataProtection__KeyRingPath=/data/keys
 ENV Storage__LocalRootPath=/data/uploads
 
 ENTRYPOINT ["dotnet", "Dordam.Api.dll"]
+
+#test comment
