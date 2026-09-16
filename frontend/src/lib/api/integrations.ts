@@ -3,12 +3,19 @@ import type {
   ConnectUrlResponse,
   FacebookConnectionStatusResponse,
   FacebookPagesResponse,
+  FacebookWebhookStatusResponse,
 } from '@/types/api';
 
 const BASE = '/api/integrations/facebook';
 
 export function getConnectionStatus(): Promise<FacebookConnectionStatusResponse> {
   return apiFetch<FacebookConnectionStatusResponse>(BASE);
+}
+
+/** Live Meta read, not the flag recorded at connect time — see the backend's own doc comment on
+ * why the subscribe call can silently fail and this is the way to catch it afterward. */
+export function getWebhookStatus(): Promise<FacebookWebhookStatusResponse> {
+  return apiFetch<FacebookWebhookStatusResponse>(`${BASE}/webhook-status`);
 }
 
 /** Sets the OAuth binding cookie — the browser is navigated to the returned authorizationUrl. */

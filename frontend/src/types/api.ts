@@ -287,6 +287,14 @@ export interface FacebookConnectionStatusResponse {
   pendingExpiresAtUtc: string | null;
 }
 
+export interface FacebookWebhookStatusResponse {
+  connected: boolean;
+  reachable: boolean;
+  subscribedFields: string[];
+  messagesSubscribed: boolean;
+  feedSubscribed: boolean;
+}
+
 // --- inbox ---
 
 export interface ConversationResponse {

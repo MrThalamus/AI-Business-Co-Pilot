@@ -21,10 +21,7 @@ import { useAuth } from '@/lib/auth/AuthProvider';
 import {
   ConversationStatus,
   MessageAuthor,
-  MessageDirection,
-  SocialPlatform,
   type AiLanguage,
-  type ConversationResponse,
   type MessageResponse,
 } from '@/types/api';
 
@@ -33,7 +30,7 @@ import {
 // autonomously replying" state — every conversation, routine or escalated, shows a draft that
 // waits for you to send it. Only Facebook Messenger actually delivers today; Instagram/WhatsApp
 // exist as SocialPlatform enum values with no ingestion path wired up — the tabs for them below
-// show static preview data, clearly marked, rather than pretending those channels are live.
+// show a plain "not connected yet" state rather than sample conversations.
 
 type Channel = 'facebook' | 'instagram' | 'whatsapp';
 
@@ -67,117 +64,6 @@ function customerInitials(conversation: { customerName: string | null; id: strin
     ? conversation.customerName.slice(0, 2).toUpperCase()
     : conversation.id.slice(-2).toUpperCase();
 }
-
-// Static preview data for the two channels this backend does not ingest yet. Ids are prefixed so
-// they can never collide with a real conversation id, and nothing here is ever sent to the API —
-// selecting one of these shows a "coming soon" panel instead of calling getConversation().
-const DEMO_CONVERSATIONS: Record<Exclude<Channel, 'facebook'>, ConversationResponse[]> = {
-  instagram: [
-    {
-      id: 'demo-instagram-1',
-      platform: SocialPlatform.Instagram,
-      customerName: 'Rima Akter',
-      productId: null,
-      productName: 'Jamdani Saree',
-      status: ConversationStatus.AwaitingOwner,
-      requiresOwnerAttention: false,
-      escalationReason: null,
-      suggestedReply: 'Apu, eita stock e ache — apni ki color ta chan?',
-      draftConfidence: 0.86,
-      draftGeneratedAtUtc: new Date(Date.now() - 12 * 60_000).toISOString(),
-      lastMessageAtUtc: new Date(Date.now() - 12 * 60_000).toISOString(),
-      createdAtUtc: new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString(),
-    },
-    {
-      id: 'demo-instagram-2',
-      platform: SocialPlatform.Instagram,
-      customerName: 'Nusrat Jahan',
-      productId: null,
-      productName: null,
-      status: ConversationStatus.Escalated,
-      requiresOwnerAttention: true,
-      escalationReason: 'Customer is asking for a refund on a delivered order.',
-      suggestedReply: null,
-      draftConfidence: null,
-      draftGeneratedAtUtc: null,
-      lastMessageAtUtc: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
-      createdAtUtc: new Date(Date.now() - 5 * 24 * 60 * 60_000).toISOString(),
-    },
-  ],
-  whatsapp: [
-    {
-      id: 'demo-whatsapp-1',
-      platform: SocialPlatform.WhatsApp,
-      customerName: 'Karim Hossain',
-      productId: null,
-      productName: 'Blue Panjabi, L',
-      status: ConversationStatus.AwaitingOwner,
-      requiresOwnerAttention: false,
-      escalationReason: null,
-      suggestedReply: 'Bhai, delivery charge dhaka city er moddhe 60 taka.',
-      draftConfidence: 0.91,
-      draftGeneratedAtUtc: new Date(Date.now() - 40 * 60_000).toISOString(),
-      lastMessageAtUtc: new Date(Date.now() - 40 * 60_000).toISOString(),
-      createdAtUtc: new Date(Date.now() - 1 * 24 * 60 * 60_000).toISOString(),
-    },
-    {
-      id: 'demo-whatsapp-2',
-      platform: SocialPlatform.WhatsApp,
-      customerName: 'Shirin Sultana',
-      productId: null,
-      productName: null,
-      status: ConversationStatus.Open,
-      requiresOwnerAttention: false,
-      escalationReason: null,
-      suggestedReply: null,
-      draftConfidence: null,
-      draftGeneratedAtUtc: null,
-      lastMessageAtUtc: new Date(Date.now() - 26 * 60 * 60_000).toISOString(),
-      createdAtUtc: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(),
-    },
-  ],
-};
-
-const DEMO_MESSAGES: Record<string, MessageResponse[]> = {
-  'demo-instagram-1': [
-    {
-      id: 'm1', direction: MessageDirection.Inbound, author: MessageAuthor.Customer,
-      text: 'Apu eita ki available ache?', isAiGenerated: false,
-      sentAtUtc: new Date(Date.now() - 14 * 60_000).toISOString(),
-    },
-    {
-      id: 'm2', direction: MessageDirection.Outbound, author: MessageAuthor.Ai,
-      text: 'Apu, eita stock e ache — apni ki color ta chan?', isAiGenerated: true,
-      sentAtUtc: new Date(Date.now() - 12 * 60_000).toISOString(),
-    },
-  ],
-  'demo-instagram-2': [
-    {
-      id: 'm1', direction: MessageDirection.Inbound, author: MessageAuthor.Customer,
-      text: 'I want a refund, the product arrived damaged.', isAiGenerated: false,
-      sentAtUtc: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
-    },
-  ],
-  'demo-whatsapp-1': [
-    {
-      id: 'm1', direction: MessageDirection.Inbound, author: MessageAuthor.Customer,
-      text: 'Delivery charge koto?', isAiGenerated: false,
-      sentAtUtc: new Date(Date.now() - 42 * 60_000).toISOString(),
-    },
-    {
-      id: 'm2', direction: MessageDirection.Outbound, author: MessageAuthor.Ai,
-      text: 'Bhai, delivery charge dhaka city er moddhe 60 taka.', isAiGenerated: true,
-      sentAtUtc: new Date(Date.now() - 40 * 60_000).toISOString(),
-    },
-  ],
-  'demo-whatsapp-2': [
-    {
-      id: 'm1', direction: MessageDirection.Inbound, author: MessageAuthor.Customer,
-      text: 'Hi, do you deliver outside Dhaka?', isAiGenerated: false,
-      sentAtUtc: new Date(Date.now() - 26 * 60 * 60_000).toISOString(),
-    },
-  ],
-};
 
 function relativeTime(iso: string | null): string {
   if (!iso) return '';
@@ -227,9 +113,7 @@ export default function InboxPage() {
     enabled: channel === 'facebook',
   });
 
-  const conversations = isDemoChannel
-    ? DEMO_CONVERSATIONS[channel].filter((c) => !attentionOnly || c.requiresOwnerAttention)
-    : conversationsQuery.data?.items ?? [];
+  const conversations = isDemoChannel ? [] : conversationsQuery.data?.items ?? [];
   const filtered = conversations.filter(
     (c) => !query || (c.customerName ?? '').toLowerCase().includes(query.toLowerCase()),
   );
@@ -250,11 +134,7 @@ export default function InboxPage() {
     enabled: !!selectedSummary && !isDemoChannel,
   });
 
-  const detail = isDemoChannel
-    ? selectedSummary
-      ? { conversation: selectedSummary, messages: DEMO_MESSAGES[selectedSummary.id] ?? [] }
-      : undefined
-    : detailQuery.data;
+  const detail = isDemoChannel ? undefined : detailQuery.data;
 
   // Resets the composer draft to this conversation's cached AI suggestion whenever the selection
   // changes — during render (see the same pattern in the Marketing page), not an effect.
@@ -391,20 +271,17 @@ export default function InboxPage() {
           <div className="flex-1 overflow-y-auto">
             {isDemoChannel && (
               <div className={`mx-4 mt-3 rounded-lg px-3 py-2 text-[9px] font-semibold leading-4 ${channelTint(channel)}`}>
-                Preview only — {channelLabel(channel)} isn&apos;t connected yet. These are sample
-                conversations showing what the inbox will look like once it is.
+                {channelLabel(channel)} isn&apos;t connected yet.
               </div>
             )}
             {!isDemoChannel && conversationsQuery.isLoading && (
               <p className="p-6 text-center text-[10px] text-[#9aa1b0]">Loading…</p>
             )}
-            {!conversationsQuery.isLoading && filtered.length === 0 && (
+            {!isDemoChannel && !conversationsQuery.isLoading && filtered.length === 0 && (
               <div className="p-6 text-center">
                 <p className="text-xs font-semibold text-[#656e80]">No conversations</p>
                 <p className="mt-1 text-[10px] text-[#9aa1b0]">
-                  {isDemoChannel
-                    ? 'No preview conversations need attention right now.'
-                    : 'Real conversations appear here once Messenger delivers one via the webhook.'}
+                  Real conversations appear here once Messenger delivers one via the webhook.
                 </p>
               </div>
             )}
@@ -453,7 +330,14 @@ export default function InboxPage() {
 
         {/* CENTER — chat */}
         <main className="flex min-w-0 flex-1 flex-col">
-          {!selectedSummary ? (
+          {isDemoChannel ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+              <p className="text-xs font-bold text-[#3a3f52]">{channelLabel(channel)} isn&apos;t connected yet</p>
+              <p className="max-w-xs text-[10px] leading-5 text-[#9aa1b0]">
+                Once this channel is connected, conversations will appear here the same way Messenger&apos;s do.
+              </p>
+            </div>
+          ) : !selectedSummary ? (
             <div className="flex flex-1 items-center justify-center text-[11px] text-[#8a92a4]">
               Select a conversation to view it.
             </div>
@@ -473,7 +357,7 @@ export default function InboxPage() {
                 </div>
                 <button
                   onClick={() => closeMutation.mutate()}
-                  disabled={isDemoChannel || closeMutation.isPending || selectedSummary.status === ConversationStatus.Closed}
+                  disabled={closeMutation.isPending || selectedSummary.status === ConversationStatus.Closed}
                   className="flex items-center gap-1.5 rounded-lg border border-[#e1e4eb] px-2.5 py-1.5 text-[9px] font-bold text-[#7e8799] hover:bg-[#f5f6f9] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <X size={12} />
@@ -485,7 +369,7 @@ export default function InboxPage() {
                       deleteMutation.mutate();
                     }
                   }}
-                  disabled={isDemoChannel || deleteMutation.isPending}
+                  disabled={deleteMutation.isPending}
                   title="Delete conversation"
                   className="flex items-center gap-1.5 rounded-lg border border-[#e1e4eb] px-2.5 py-1.5 text-[9px] font-bold text-[#d65353] hover:bg-[#fff0ef] disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -496,7 +380,7 @@ export default function InboxPage() {
 
               <div className="flex-1 overflow-y-auto bg-[#f8f9fb] px-5 py-6">
                 <div className="mx-auto max-w-2xl space-y-4">
-                  {!isDemoChannel && detailQuery.isLoading && (
+                  {detailQuery.isLoading && (
                     <p className="text-center text-[10px] text-[#9aa1b0]">Loading…</p>
                   )}
 
@@ -531,9 +415,7 @@ export default function InboxPage() {
 
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[9px] font-bold text-[#5557d9]">
-                    {isDemoChannel
-                      ? `${channelLabel(channel)} isn't connected yet — sending is disabled in this preview.`
-                      : 'Nothing sends until you click Send — always.'}
+                    Nothing sends until you click Send — always.
                   </span>
                   <div className="flex items-center gap-2">
                     <LanguageSelect
@@ -543,7 +425,7 @@ export default function InboxPage() {
                     />
                     <button
                       onClick={() => regenerateMutation.mutate()}
-                      disabled={isDemoChannel || regenerateMutation.isPending}
+                      disabled={regenerateMutation.isPending}
                       className="flex items-center gap-1.5 text-[9px] font-bold text-[#7e8799] hover:text-[#5557d9] disabled:opacity-50"
                     >
                       <RefreshCw size={11} className={regenerateMutation.isPending ? 'animate-spin' : ''} />
@@ -556,13 +438,12 @@ export default function InboxPage() {
                   <textarea
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    readOnly={isDemoChannel}
                     rows={1}
-                    placeholder={isDemoChannel ? `${channelLabel(channel)} messaging isn't connected yet` : 'Write or edit a reply...'}
+                    placeholder="Write or edit a reply..."
                     className="max-h-24 min-h-[34px] flex-1 resize-none bg-transparent px-1 py-2 text-[11px] outline-none placeholder:text-[#a0a7b5]"
                   />
                   <button
-                    disabled={isDemoChannel || !draft.trim() || sendMutation.isPending}
+                    disabled={!draft.trim() || sendMutation.isPending}
                     onClick={() => sendMutation.mutate()}
                     className="grid h-8 w-8 place-items-center rounded-lg bg-[#5b5ce2] text-white disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label="Send message"
@@ -609,18 +490,16 @@ export default function InboxPage() {
                   ) : (
                     <div className="flex items-center gap-1.5">
                       <p className="truncate text-xs font-bold text-[#252a3a]">{customerLabel(selectedSummary)}</p>
-                      {!isDemoChannel && (
-                        <button
-                          onClick={() => {
-                            setNameDraft(selectedSummary.customerName ?? '');
-                            setEditingName(true);
-                          }}
-                          aria-label="Edit customer name"
-                          className="shrink-0 text-[#9aa1b0] hover:text-[#5557d9]"
-                        >
-                          <Pencil size={11} />
-                        </button>
-                      )}
+                      <button
+                        onClick={() => {
+                          setNameDraft(selectedSummary.customerName ?? '');
+                          setEditingName(true);
+                        }}
+                        aria-label="Edit customer name"
+                        className="shrink-0 text-[#9aa1b0] hover:text-[#5557d9]"
+                      >
+                        <Pencil size={11} />
+                      </button>
                     </div>
                   )}
                   <p className="mt-1 text-[9px] text-[#8c94a5]">{channelLabel(channel)}</p>

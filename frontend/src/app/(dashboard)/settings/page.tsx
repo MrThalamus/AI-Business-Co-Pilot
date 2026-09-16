@@ -43,6 +43,12 @@ export default function Settings() {
     queryFn: integrationsApi.getConnectionStatus,
   });
 
+  const webhookStatusQuery = useQuery({
+    queryKey: ['facebook-webhook-status'],
+    queryFn: integrationsApi.getWebhookStatus,
+    enabled: !!connectionQuery.data?.connected,
+  });
+
   const languageMutation = useMutation({
     mutationFn: () => authApi.updatePreferences({ preferredLanguage: language }),
     onSuccess: async () => {
@@ -106,6 +112,28 @@ export default function Settings() {
             <span className="muted" style={{ fontSize: 10 }}>Permissions</span>
             <Badge tone="green">Minimum required</Badge>
           </div>
+
+          {connection?.connected && (
+            <div className="row" style={{ marginTop: 12 }}>
+              <span className="muted" style={{ fontSize: 10 }}>Comments delivery (feed)</span>
+              {webhookStatusQuery.isLoading ? (
+                <span className="muted" style={{ fontSize: 10 }}>Checking…</span>
+              ) : webhookStatusQuery.data?.feedSubscribed ? (
+                <Badge tone="green">Subscribed</Badge>
+              ) : (
+                <Badge tone="red">Not subscribed</Badge>
+              )}
+            </div>
+          )}
+          {connection?.connected && webhookStatusQuery.data && !webhookStatusQuery.data.feedSubscribed && (
+            <div className="alert" style={{ marginTop: 10, color: '#b91c1c' }}>
+              Meta never started delivering comment events for this Page — that&apos;s why new
+              comments aren&apos;t showing up on the Comments page. Click &quot;Reconnect Page&quot;
+              below to retry the subscription; it uses the same connection you already approved,
+              no new permissions needed.
+            </div>
+          )}
+
           <button className="btn" style={{ marginTop: 14 }} onClick={handleReconnect} disabled={isReconnecting}>
             {isReconnecting ? 'Redirecting…' : connection?.connected ? 'Reconnect Page' : 'Connect a Page'}
           </button>

@@ -54,6 +54,7 @@ export default function FacebookConnectCallback() {
     try {
       await integrationsApi.connectPage(pageId);
       await queryClient.invalidateQueries({ queryKey: ['facebook-connection'] });
+      await queryClient.invalidateQueries({ queryKey: ['facebook-webhook-status'] });
       router.push('/settings');
     } catch (err) {
       setConnectError(err instanceof ApiError ? err.message : 'Could not connect this Page.');
