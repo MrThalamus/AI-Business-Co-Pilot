@@ -66,6 +66,14 @@ public class GraphPostCommentsReader(
                 return [];
             }
 
+            // Temporary diagnostic: the same admin account that got a fully-identified comment
+            // through 29 days ago is now coming back malformed, which contradicts a simple
+            // "Admin/Tester bypasses this" theory. Logging the raw body (not just field presence)
+            // to see the complete shape Graph actually returns before guessing further.
+            logger.LogInformation(
+                "Raw comments response for post {PostId}: {Body}",
+                postExternalId, body.Length > 3000 ? body[..3000] : body);
+
             using var document = JsonDocument.Parse(body);
 
             if (!document.RootElement.TryGetProperty("data", out var data)
