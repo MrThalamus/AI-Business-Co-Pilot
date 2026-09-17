@@ -26,6 +26,13 @@ function ProductCard({ product }: { product: ProductResponse }) {
   const [status, setStatus] = useState<StockStatus>(product.stockStatus);
   const [error, setError] = useState<string | null>(null);
 
+  const [negotiationEnabled, setNegotiationEnabled] = useState(product.negotiationEnabled);
+  const [priceFloor, setPriceFloor] = useState(product.priceFloor === null ? '' : String(product.priceFloor));
+  const [maxDiscountPercent, setMaxDiscountPercent] = useState(
+    product.maxDiscountPercent === null ? '' : String(product.maxDiscountPercent),
+  );
+  const [negotiationError, setNegotiationError] = useState<string | null>(null);
+
   const updateStockMutation = useMutation({
     mutationFn: () =>
       productsApi.updateStock(product.id, { stockQuantity: Number(quantity), stockStatus: status }),
@@ -37,6 +44,31 @@ function ProductCard({ product }: { product: ProductResponse }) {
   });
 
   const dirty = Number(quantity) !== product.stockQuantity || status !== product.stockStatus;
+
+  const updateNegotiationMutation = useMutation({
+    mutationFn: () =>
+      productsApi.updateProduct(product.id, {
+        name: product.name,
+        description: product.description,
+        sku: product.sku,
+        primaryImageUrl: product.primaryImageUrl,
+        price: product.price,
+        priceFloor: priceFloor === '' ? null : Number(priceFloor),
+        maxDiscountPercent: maxDiscountPercent === '' ? null : Number(maxDiscountPercent),
+        negotiationEnabled,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      setNegotiationError(null);
+    },
+    onError: (err) =>
+      setNegotiationError(err instanceof ApiError ? err.message : 'Could not update negotiation settings.'),
+  });
+
+  const negotiationDirty =
+    negotiationEnabled !== product.negotiationEnabled
+    || priceFloor !== (product.priceFloor === null ? '' : String(product.priceFloor))
+    || maxDiscountPercent !== (product.maxDiscountPercent === null ? '' : String(product.maxDiscountPercent));
 
   return (
     <Card className="product-card">
@@ -79,6 +111,67 @@ function ProductCard({ product }: { product: ProductResponse }) {
         >
           {updateStockMutation.isPending ? 'Updating…' : 'Update stock'}
         </button>
+
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #eef0f5' }}>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#31374a' }}>AI negotiation</span>
+            <button
+              type="button"
+              aria-pressed={negotiationEnabled}
+              className={`switch ${negotiationEnabled ? 'on' : ''}`}
+              style={{ border: 'none', cursor: 'pointer', padding: 3 }}
+              onClick={() => setNegotiationEnabled((v) => !v)}
+            >
+              <span />
+            </button>
+          </div>
+
+          {negotiationEnabled && (
+            <div className="row" style={{ marginTop: 8, gap: 6 }}>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: 9, color: '#8d95a5' }}>Floor (৳)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 4000"
+                  value={priceFloor}
+                  onChange={(e) => setPriceFloor(e.target.value)}
+                  style={{ width: '100%', border: '1px solid #e0e3e9', borderRadius: 6, padding: '5px 6px', fontSize: 10 }}
+                />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: 9, color: '#8d95a5' }}>Max discount (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  placeholder="e.g. 20"
+                  value={maxDiscountPercent}
+                  onChange={(e) => setMaxDiscountPercent(e.target.value)}
+                  style={{ width: '100%', border: '1px solid #e0e3e9', borderRadius: 6, padding: '5px 6px', fontSize: 10 }}
+                />
+              </div>
+            </div>
+          )}
+
+          {product.negotiationEnabled && product.effectiveFloor !== null && (
+            <p style={{ fontSize: 9, color: '#8d95a5', marginTop: 6 }}>
+              Currently enforced floor: ৳{product.effectiveFloor.toLocaleString()}
+            </p>
+          )}
+
+          {negotiationError && <p style={{ fontSize: 9, color: '#b91c1c', marginTop: 6 }}>{negotiationError}</p>}
+
+          <button
+            className="btn btn-sm"
+            style={{ marginTop: 8, width: '100%' }}
+            disabled={!negotiationDirty || updateNegotiationMutation.isPending}
+            onClick={() => updateNegotiationMutation.mutate()}
+          >
+            {updateNegotiationMutation.isPending ? 'Saving…' : 'Save negotiation settings'}
+          </button>
+        </div>
       </div>
     </Card>
   );
