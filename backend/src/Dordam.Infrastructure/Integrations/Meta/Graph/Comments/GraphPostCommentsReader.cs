@@ -18,6 +18,15 @@ namespace Dordam.Infrastructure.Integrations.Meta.Graph.Comments;
 /// page is one this poll cycle will not see, but the next cycle picks up whatever is newest at
 /// that point, and <see cref="Dordam.Application.Modules.Webhooks.Handlers.ICommentWebhookIngestService"/>'s
 /// own idempotency means nothing already stored is ever reprocessed.
+///
+/// Confirmed in production against an unpublished, unverified app: Graph returns <c>id</c>,
+/// <c>message</c> and <c>created_time</c> normally, but omits <c>from</c> — the commenter's
+/// identity — entirely from every comment, not just leaves it blank. This is Meta withholding
+/// that field pending Business Verification, the same restriction that blocks webhook delivery
+/// outright; a comment missing a sender is therefore expected right now, not a parsing bug here,
+/// and <c>ICommentWebhookIngestService</c> correctly drops it as malformed rather than storing an
+/// unidentifiable commenter. This will start populating <c>from</c> once verification completes —
+/// no code change needed then.
 /// </summary>
 public class GraphPostCommentsReader(
     HttpClient http,
@@ -96,22 +105,6 @@ public class GraphPostCommentsReader(
                     && DateTimeOffset.TryParse(createdProp.GetString(), out var parsed))
                 {
                     createdTime = parsed.ToUnixTimeSeconds();
-                }
-
-                // Temporary diagnostic: the ingest service silently drops anything missing message
-                // or senderId as "malformed" with no detail on which field was absent. This pins
-                // down whether Graph is withholding `from` specifically — the same shape a
-                // permissions/access-level gate on pages_read_engagement would produce — versus
-                // some other field, before this line is removed once the cause is confirmed.
-                if (string.IsNullOrWhiteSpace(message) || string.IsNullOrWhiteSpace(senderId))
-                {
-                    logger.LogInformation(
-                        "Comment {CommentId} on post {PostId}: message present={HasMessage}, "
-                            + "from present={HasFrom}, senderId present={HasSenderId}.",
-                        id, postExternalId,
-                        !string.IsNullOrWhiteSpace(message),
-                        item.TryGetProperty("from", out _),
-                        !string.IsNullOrWhiteSpace(senderId));
                 }
 
                 results.Add(new PolledComment(id, message, senderId, senderName, createdTime));
