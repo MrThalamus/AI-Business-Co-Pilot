@@ -4,6 +4,7 @@ using Dordam.Application.Common.Interfaces.Security;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Restock.Dtos;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Conversations;
 using Dordam.Domain.Modules.Restock;
 using Microsoft.EntityFrameworkCore;
 
@@ -179,10 +180,20 @@ public class RestockService(
 
             if (result.Success)
             {
+                var sentAt = DateTimeOffset.UtcNow;
+
                 notification.Status = NotificationStatus.Sent;
-                notification.SentAtUtc = DateTimeOffset.UtcNow;
+                notification.SentAtUtc = sentAt;
                 notification.InquiryContact.HasBeenNotified = true;
                 sent++;
+
+                // Sent over the same Send API the inbox uses, but until now nothing recorded it as
+                // a Message — real delivery a customer could see on Messenger, with no trace of it
+                // in their conversation here. Mirrors CommentService.RouteToPrivateNegotiationAsync's
+                // find-or-create, reusing the DM thread this contact's own inquiry already opened
+                // when one exists.
+                await RecordAsConversationMessageAsync(
+                    businessId, notification, result.ExternalMessageId, sentAt, ct);
             }
             else
             {
@@ -200,5 +211,53 @@ public class RestockService(
         await db.SaveChangesAsync(ct);
 
         return Result<NotifyResultResponse>.Success(new NotifyResultResponse { Sent = sent, Failed = failed });
+    }
+
+    private async Task RecordAsConversationMessageAsync(
+        Guid businessId,
+        RestockNotification notification,
+        string? externalMessageId,
+        DateTimeOffset sentAt,
+        CancellationToken ct)
+    {
+        var contact = notification.InquiryContact;
+
+        var conversation = contact.SourceConversationId is { } conversationId
+            ? await db.Conversations.FirstOrDefaultAsync(c => c.Id == conversationId, ct)
+            : null;
+
+        conversation ??= await db.Conversations.FirstOrDefaultAsync(
+            c => c.Platform == contact.Platform && c.ExternalThreadId == contact.CustomerExternalId, ct);
+
+        if (conversation is null)
+        {
+            conversation = new Conversation
+            {
+                BusinessId = businessId,
+                Platform = contact.Platform,
+                ExternalThreadId = contact.CustomerExternalId,
+                CustomerExternalId = contact.CustomerExternalId,
+                CustomerName = contact.CustomerName,
+                ProductId = notification.ProductId,
+                Status = ConversationStatus.Open,
+            };
+
+            db.Conversations.Add(conversation);
+        }
+
+        conversation.LastMessageAtUtc = sentAt;
+
+        db.Messages.Add(new Message
+        {
+            BusinessId = businessId,
+            Conversation = conversation,
+            ExternalMessageId = externalMessageId,
+            Direction = MessageDirection.Outbound,
+            Author = MessageAuthor.System,
+            Text = notification.MessageText ?? string.Empty,
+            IsAiGenerated = false,
+            OwnerApproved = true,
+            SentAtUtc = sentAt,
+        });
     }
 }

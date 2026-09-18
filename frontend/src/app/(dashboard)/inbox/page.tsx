@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Bell,
   Bot,
   MessageCircle,
   Pencil,
@@ -590,6 +591,12 @@ function MessageBubble({ message }: { message: MessageResponse }) {
           <span className="mb-1 flex items-center gap-1 text-[8px] font-bold text-[#7c8495]">
             <UserRound size={9} />
             You
+          </span>
+        )}
+        {message.author === MessageAuthor.System && (
+          <span className="mb-1 flex items-center gap-1 text-[8px] font-bold text-[#1b9b61]">
+            <Bell size={9} />
+            Automatic — restock alert
           </span>
         )}
 
