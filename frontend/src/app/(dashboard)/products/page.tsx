@@ -1,8 +1,9 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Search, Trash2 } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { Badge, Card, PageIntro } from '@/components/UI';
 import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -234,8 +235,40 @@ function ProductCard({ product }: { product: ProductResponse }) {
   );
 }
 
+// useSearchParams() opts a client component out of static rendering unless it sits below a
+// Suspense boundary — the default export below supplies that boundary so the rest of the page
+// still prerenders, and only this piece waits on the URL.
 export default function Products() {
+  return (
+    <Suspense fallback={<div className="content" />}>
+      <ProductsPage />
+    </Suspense>
+  );
+}
+
+function ProductsPage() {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // The topbar's search box lands here as `?search=`, the one place in the app that query
+  // actually goes anywhere — Products is the only entity the backend can filter by name.
+  // Derived straight from the URL rather than its own state: the URL is the source of truth
+  // for what's committed, so there is nothing to keep in sync by hand.
+  const committedSearch = searchParams.get('search') ?? '';
+
+  // The textbox's own value can move ahead of committedSearch while typing, so it needs local
+  // state — but a search landing from the topbar on a page that's already open is a navigation,
+  // not a fresh mount (Next reuses this component instance), so that state has to be re-seeded
+  // from the URL after the fact. Deferred a frame rather than set synchronously in the effect
+  // body, which is the cascading-render pattern React warns about.
+  const [searchInput, setSearchInput] = useState(committedSearch);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSearchInput(committedSearch));
+    return () => cancelAnimationFrame(frame);
+  }, [committedSearch]);
+
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
@@ -243,8 +276,8 @@ export default function Products() {
   const [error, setError] = useState<string | null>(null);
 
   const productsQuery = useQuery({
-    queryKey: ['products'],
-    queryFn: () => productsApi.listProducts({ page: 1, pageSize: 50 }),
+    queryKey: ['products', committedSearch],
+    queryFn: () => productsApi.listProducts({ page: 1, pageSize: 50, search: committedSearch || undefined }),
   });
 
   const createMutation = useMutation({
@@ -281,6 +314,27 @@ export default function Products() {
           </button>
         }
       />
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const term = searchInput.trim();
+          router.push(term ? `/products?search=${encodeURIComponent(term)}` : '/products');
+        }}
+        style={{ position: 'relative', maxWidth: 360, marginBottom: 16 }}
+      >
+        <Search
+          size={15}
+          style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }}
+        />
+        <input
+          className="search"
+          style={{ width: '100%', paddingLeft: 34 }}
+          placeholder="Search products by name…"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+        />
+      </form>
 
       {isAdding && (
         <Card className="card-pad" style={{ marginBottom: 16 }}>
@@ -328,7 +382,14 @@ export default function Products() {
 
       {productsQuery.isLoading && <p className="muted">Loading products…</p>}
 
-      {!productsQuery.isLoading && products.length === 0 && (
+      {!productsQuery.isLoading && products.length === 0 && committedSearch && (
+        <div className="empty">
+          <strong>No products match &quot;{committedSearch}&quot;</strong>
+          Try a different name, or clear the search to see everything.
+        </div>
+      )}
+
+      {!productsQuery.isLoading && products.length === 0 && !committedSearch && (
         <div className="empty">
           <strong>No products yet</strong>
           Add your first product to start using marketing, negotiation, and restock.

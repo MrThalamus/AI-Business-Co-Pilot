@@ -59,7 +59,8 @@ button { cursor: pointer; }
 .top-actions { display:flex; align-items:center; gap:10px; }
 .search { width:230px; border:1px solid var(--line); background:#fafbfe; border-radius:8px; padding:9px 12px; font-size:12px; outline:none; }
 .search:focus { border-color:#c9c5ff; box-shadow:0 0 0 3px #eeecff; }
-.icon-button { border:1px solid var(--line); background:#fff; border-radius:8px; width:35px; height:35px; }
+.icon-button { display:flex; align-items:center; justify-content:center; border:1px solid var(--line); background:#fff; border-radius:8px; width:35px; height:35px; color:#4b5262; cursor:pointer; }
+.icon-button:hover { background:#f8f8fb; color:#111827; }
 .content { padding:28px 30px 45px; max-width:1450px; }
 .row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .muted { color:var(--muted); }
@@ -1651,4 +1652,195 @@ html:has(.sp-landing) {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* ============================================================================
+   Dashboard pages — premium theme aligned to the landing page's palette
+   ============================================================================
+   Scoped to .sp-dash, applied to a page's own root wrapper, deliberately — not
+   to AppShell. The sidebar and topbar are shared chrome every dashboard route
+   depends on and were never asked to change; a page opts into this theme by
+   carrying the class itself, one at a time, rather than it being forced on
+   every route at once. First used on Overview, then Analytics.
+
+   The recipe is copied from .sp-auth rather than invented fresh: redeclare the
+   same @theme tokens for a light ground, so every `text-primary`,
+   `bg-approve-soft`, `border-rule` utility already written elsewhere in the
+   app resolves to the same brand hex the landing page defines them as. The
+   alignment lives in the tokens, not in a parallel set of hex codes kept in
+   sync by hand — and these particular values already cleared a WCAG AA sweep
+   on the auth pages, so they arrive here pre-checked rather than guessed. */
+.sp-dash {
+  position: relative;
+  isolation: isolate;
+
+  --font-display: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-inter), var(--font-bengali), system-ui, sans-serif;
+
+  --color-canvas: #f5f8fd;
+  --color-paper: #ffffff;
+  --color-paper-lift: #f7f9fd;
+
+  --color-ink: #0d1526;
+
+  --color-primary: #1877f2;
+  --color-primary-lift: #4a9bff;
+  --color-primary-deep: #0c56ba;
+  --color-primary-soft: #e8f1ff;
+
+  --color-violet: #833ab4;
+  --color-violet-soft: #f4ebfc;
+
+  --color-approve: #128c7e;
+  --color-approve-lift: #25d366;
+  --color-approve-soft: #e3f7ef;
+
+  --color-taka: #c2410c;
+  --color-taka-ink: #a8560a;
+  --color-taka-lift: #f77737;
+  --color-taka-soft: #fff3e6;
+
+  --color-over: #d92a63;
+  --color-over-soft: #fdebf2;
+
+  --color-sky: #1568d8;
+  --color-teal: #0f8f80;
+  --color-pink: #c13584;
+
+  --color-rule: #e4e9f4;
+  --color-rule-strong: #ccd6e9;
+
+  --lift-1: 0 1px 2px rgba(13, 21, 38, 0.05);
+  --lift-2: 0 1px 2px rgba(13, 21, 38, 0.05), 0 8px 24px -12px rgba(13, 21, 38, 0.14);
+  --lift-3: 0 2px 4px rgba(13, 21, 38, 0.06), 0 18px 40px -16px rgba(13, 21, 38, 0.18);
+  --lift-4: 0 4px 8px rgba(13, 21, 38, 0.07), 0 32px 64px -24px rgba(13, 21, 38, 0.22);
+
+  font-family: var(--font-body);
+  color: var(--color-ink);
+}
+
+/* A colour wash behind the top of the page, faded out before the table — the
+   same idea as the landing page's own ground (colour showing through the
+   gaps between opaque components, never under them). Bounded to .sp-dash's own
+   padding box (plain inset:0, no negative bleed) so it cannot paint outside
+   this page into the shared sidebar or topbar. */
+.sp-dash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40rem 26rem at 8% -8%, rgba(24, 119, 242, 0.14), transparent 62%),
+    radial-gradient(34rem 24rem at 96% -4%, rgba(131, 58, 180, 0.11), transparent 60%),
+    radial-gradient(30rem 22rem at 56% 20%, rgba(37, 211, 102, 0.07), transparent 58%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 380px, transparent 620px);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 380px, transparent 620px);
+}
+
+/* Card, tile and button all reuse the landing page's own class names — not a
+   parallel "dashboard card" invented separately — retuned for a light ground
+   exactly as .sp-auth already retunes them for its own white surface. */
+.sp-dash .sp-card {
+  position: relative;
+  border: 1px solid var(--color-rule);
+  border-radius: 1.25rem;
+  background: var(--color-paper);
+  box-shadow: var(--lift-2);
+}
+
+.sp-dash .sp-card-hover {
+  transition:
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.35s ease;
+}
+
+.sp-dash .sp-card-hover:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--hue, var(--color-primary)) 38%, var(--color-rule));
+  box-shadow:
+    var(--lift-3),
+    0 20px 44px -24px color-mix(in srgb, var(--hue, var(--color-primary)) 45%, transparent);
+}
+
+/* The coloured top edge one hero card gets — three brand pixels along the top,
+   the same lit-edge idea .sp-auth puts on its own sign-in card. */
+.sp-dash .sp-card-accent::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: linear-gradient(90deg, var(--color-primary-lift), var(--color-violet) 50%, var(--color-pink));
+}
+
+.sp-dash .sp-tile {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--hue, var(--color-primary)) 16%, transparent),
+    color-mix(in srgb, var(--hue, var(--color-primary)) 6%, transparent) 72%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue, var(--color-primary)) 26%, transparent);
+  color: var(--hue, var(--color-primary));
+}
+
+.sp-dash .sp-eyebrow {
+  padding: 0.36rem 0.85rem;
+  font-size: 11px;
+}
+
+.sp-dash .sp-cta {
+  --sheen: rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, #2a7cf0, #0d51ac 82%);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(13, 21, 38, 0.14),
+    0 10px 24px -10px rgba(24, 119, 242, 0.45);
+}
+
+.sp-dash .sp-cta:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 1px 2px rgba(13, 21, 38, 0.16),
+    0 16px 34px -12px rgba(24, 119, 242, 0.55);
+}
+
+/* The ratio bar in Product health borrows CountUp's Meter component from the
+   landing analytics section, so a 24% row and a 63% row settle at different
+   speeds the same way the landing page's own metric does. */
+.sp-dash .sp-meter-track {
+  background: var(--color-rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-dash *,
+  .sp-dash *::before,
+  .sp-dash *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .sp-dash .sp-card-hover:hover {
+    transform: none;
+  }
+}
+
+/* Two status-pill treatments the page-level tokens can't cover on their own: `text-approve`
+   and `text-over` are tuned to carry as text directly on the white canvas (verified above),
+   but a 9px badge sits on the *soft* tint one step in from white, and that tint alone is
+   enough to drop both below AA at that size — measured at 3.71:1 and 4.11:1 respectively,
+   against the 4.5:1 a badge this small needs. These are the same hues pushed one step darker,
+   the same move --color-primary-deep already makes for exactly this reason. */
+.sp-dash .sp-badge-approve {
+  background: var(--color-approve-soft);
+  color: #0e7566;
+}
+
+.sp-dash .sp-badge-over {
+  background: var(--color-over-soft);
+  color: #c22a5c;
+  box-shadow: inset 0 0 0 1px rgba(194, 42, 92, 0.22);
 }

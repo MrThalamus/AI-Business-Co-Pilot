@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { CircleHelp } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -40,6 +41,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [resendMessage, setResendMessage] = useState<string | null>(null);
+  // Products is the only entity the backend can actually filter by name — this box is
+  // deliberately not a general "search products, customers…" index there is no service for.
+  const [topSearch, setTopSearch] = useState('');
 
   // Client-side route guard: this backend hands out a bearer token, not an httpOnly cookie, so
   // there is nothing for server-side middleware to check — the guard has to live here instead.
@@ -197,7 +201,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <div><div className="page-kicker">{business.businessName} · AI Operations</div><h1 className="page-title">{titleFor(pathname, business.ownerName)}</h1></div>
           </div>
-          <div className="top-actions"><input className="search" placeholder="Search products, customers..."/><button className="icon-button" aria-label="Notifications">♢</button><button className="icon-button" aria-label="Help">?</button></div>
+          <div className="top-actions">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const term = topSearch.trim();
+                if (term) router.push(`/products?search=${encodeURIComponent(term)}`);
+              }}
+            >
+              <input
+                className="search"
+                placeholder="Search products…"
+                value={topSearch}
+                onChange={(e) => setTopSearch(e.target.value)}
+              />
+            </form>
+            <button type="button" className="icon-button" aria-label="Help">
+              <CircleHelp size={16} strokeWidth={2} />
+            </button>
+          </div>
         </header>
         {needsEmailVerification && (
           <div style={{ padding: '14px 30px 0' }}>
