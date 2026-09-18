@@ -13,7 +13,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LanguageSelect } from '@/components/LanguageSelect';
 import { ApiError } from '@/lib/api/client';
 import * as inboxApi from '@/lib/api/inbox';
@@ -145,6 +145,19 @@ export default function InboxPage() {
     setActionError(null);
     setEditingName(false);
   }
+
+  // Jumps to the newest message whenever the thread changes or grows — a chat that opened
+  // scrolled to the oldest message would be backwards. Genuinely needs the DOM to have painted
+  // first (scrollHeight isn't known until then), unlike the render-time syncs above.
+  const messageListRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = messageListRef.current;
+
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [detail?.conversation.id, detail?.messages.length]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['conversations'] });
@@ -378,7 +391,7 @@ export default function InboxPage() {
                 </button>
               </header>
 
-              <div className="flex-1 overflow-y-auto bg-[#f8f9fb] px-5 py-6">
+              <div ref={messageListRef} className="flex-1 overflow-y-auto bg-[#f8f9fb] px-5 py-6">
                 <div className="mx-auto max-w-2xl space-y-4">
                   {detailQuery.isLoading && (
                     <p className="text-center text-[10px] text-[#9aa1b0]">Loading…</p>
