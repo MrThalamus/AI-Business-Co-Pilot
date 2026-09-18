@@ -309,6 +309,7 @@ export interface ConversationResponse {
   suggestedReply: string | null;
   draftConfidence: number | null;
   draftGeneratedAtUtc: string | null;
+  lastInboundMessageText: string | null;
   lastMessageAtUtc: string | null;
   createdAtUtc: string;
 }

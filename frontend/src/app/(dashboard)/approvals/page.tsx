@@ -17,7 +17,15 @@ import { NegotiationStatus, PostStatus } from '@/types/api';
 type PendingItem =
   | { kind: 'post'; id: string; title: string; subtitle: string; body: string; imageWasRefined: boolean }
   | { kind: 'negotiation'; id: string; title: string; subtitle: string; body: string; floor: number; offer: number }
-  | { kind: 'conversation'; id: string; title: string; subtitle: string; body: string };
+  | {
+      kind: 'conversation';
+      id: string;
+      title: string;
+      subtitle: string;
+      customerMessage: string | null;
+      body: string;
+      hasDraft: boolean;
+    };
 
 /** The actual photo this post will publish with — fetched through the authenticated image endpoint. */
 function PostThumbnail({ postId, refined }: { postId: string; refined: boolean }) {
@@ -160,15 +168,19 @@ export default function Approvals() {
         offer: n.customerOfferPrice ?? 0,
       }),
     ),
-    ...(conversationsQuery.data?.items ?? []).map(
-      (c): PendingItem => ({
+    ...(conversationsQuery.data?.items ?? []).map((c): PendingItem => {
+      const hasDraft = !!c.suggestedReply?.trim();
+
+      return {
         kind: 'conversation',
         id: c.id,
         title: `AI reply — ${c.customerName ?? 'Customer'}`,
         subtitle: c.escalationReason ?? 'Needs your review',
-        body: c.suggestedReply ?? '(no draft — open Inbox to write one)',
-      }),
-    ),
+        customerMessage: c.lastInboundMessageText,
+        body: hasDraft ? c.suggestedReply! : '',
+        hasDraft,
+      };
+    }),
   ];
 
   return (
@@ -202,18 +214,40 @@ export default function Approvals() {
                 </div>
               </div>
 
+              {item.kind === 'conversation' && item.customerMessage && (
+                <div style={{ margin: '13px 0 0' }}>
+                  <div className="muted" style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                    Customer said
+                  </div>
+                  <div style={{ background: '#fff7e8', padding: 12, borderRadius: 8, marginTop: 6, fontSize: 10, lineHeight: 1.5 }}>
+                    {item.customerMessage}
+                  </div>
+                </div>
+              )}
+
+              {item.kind === 'conversation' && (
+                <div className="muted" style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 13 }}>
+                  AI suggested reply
+                </div>
+              )}
+
               {isEditing ? (
                 <textarea
                   value={editValue}
                   onChange={(e) => setEditValue(e.target.value)}
                   rows={3}
+                  placeholder={item.kind === 'conversation' && !item.hasDraft ? 'Write a reply…' : undefined}
                   style={{
-                    background: '#f8f8fb', padding: 12, borderRadius: 8, margin: '13px 0',
+                    background: '#f8f8fb', padding: 12, borderRadius: 8, margin: '6px 0 13px',
                     fontSize: 10, lineHeight: 1.5, width: '100%', border: '1px solid #e6e8f0',
                   }}
                 />
+              ) : item.kind === 'conversation' && !item.hasDraft ? (
+                <div style={{ background: '#f8f8fb', padding: 12, borderRadius: 8, margin: '6px 0 13px', fontSize: 10, lineHeight: 1.5, fontStyle: 'italic', color: '#9aa1b0' }}>
+                  No draft yet — click Edit to write a reply, or open this conversation in Inbox.
+                </div>
               ) : (
-                <div style={{ background: '#f8f8fb', padding: 12, borderRadius: 8, margin: '13px 0', fontSize: 10, lineHeight: 1.5 }}>
+                <div style={{ background: '#f8f8fb', padding: 12, borderRadius: 8, margin: '6px 0 13px', fontSize: 10, lineHeight: 1.5 }}>
                   {item.body}
                 </div>
               )}
@@ -250,6 +284,10 @@ export default function Approvals() {
 
                 <button
                   className="btn btn-primary"
+                  disabled={
+                    item.kind === 'conversation'
+                    && !(isEditing ? editValue.trim() : item.hasDraft)
+                  }
                   onClick={() => {
                     if (item.kind === 'post') {
                       approvePostMutation.mutate({ id: item.id, editedCaption: isEditing ? editValue : undefined });

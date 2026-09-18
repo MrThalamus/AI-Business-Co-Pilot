@@ -90,9 +90,22 @@ public class InboxService(
             .Take(pageSize)
             .ToListAsync(ct);
 
+        // A reviewer (Approvals, the dashboard) needs to see what the customer actually said, not
+        // just the AI's reasoning about it — fetched as one bounded query for this page of
+        // conversations and grouped in memory rather than a GroupBy/First translated per provider,
+        // the same portability tradeoff the ordering above already makes for SQLite in tests.
+        var conversationIds = items.Select(c => c.Id).ToList();
+
+        var lastInboundByConversation = (await db.Messages.AsNoTracking()
+                .Where(m => conversationIds.Contains(m.ConversationId) && m.Direction == MessageDirection.Inbound)
+                .OrderByDescending(m => m.Id)
+                .ToListAsync(ct))
+            .GroupBy(m => m.ConversationId)
+            .ToDictionary(g => g.Key, g => g.First().Text);
+
         return Result<PagedResult<ConversationResponse>>.Success(new PagedResult<ConversationResponse>
         {
-            Items = [.. items.Select(ToResponse)],
+            Items = [.. items.Select(c => ToResponse(c, lastInboundByConversation.GetValueOrDefault(c.Id)))],
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount,
@@ -806,7 +819,8 @@ public class InboxService(
             });
     }
 
-    private static ConversationResponse ToResponse(Conversation conversation) => new()
+    private static ConversationResponse ToResponse(
+        Conversation conversation, string? lastInboundMessageText = null) => new()
     {
         Id = conversation.Id,
         Platform = conversation.Platform,
@@ -821,6 +835,7 @@ public class InboxService(
         DraftGeneratedAtUtc = conversation.DraftGeneratedAtUtc,
         DraftCategory = conversation.DraftCategory,
         DraftIsAutoReplyEligible = conversation.DraftIsAutoReplyEligible,
+        LastInboundMessageText = lastInboundMessageText,
         LastMessageAtUtc = conversation.LastMessageAtUtc,
         CreatedAtUtc = conversation.CreatedAtUtc,
     };

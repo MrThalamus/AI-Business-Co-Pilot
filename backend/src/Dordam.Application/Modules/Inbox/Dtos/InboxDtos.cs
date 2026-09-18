@@ -33,6 +33,14 @@ public class ConversationResponse
 
     public bool? DraftIsAutoReplyEligible { get; set; }
 
+    /// <summary>
+    /// The customer's own most recent inbound message — populated on the list endpoint so a
+    /// reviewer (Approvals, the dashboard) can see what they are actually responding to without an
+    /// extra round trip into the conversation itself. Null on responses that already carry the full
+    /// message history (e.g. the conversation detail endpoint), where it would be redundant.
+    /// </summary>
+    public string? LastInboundMessageText { get; set; }
+
     public DateTimeOffset? LastMessageAtUtc { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }
