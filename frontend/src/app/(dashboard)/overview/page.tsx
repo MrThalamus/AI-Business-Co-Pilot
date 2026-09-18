@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Inter, Noto_Sans_Bengali } from "next/font/google";
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import { CountUp, Meter } from "@/components/landing/CountUp";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import * as analyticsApi from "@/lib/api/analytics";
@@ -52,15 +53,30 @@ function relativeTime(iso: string | null): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
+// Greeting follows Bangladesh time regardless of the viewer's device timezone.
+const dhakaHour = new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Dhaka" });
+
+function greetingNow(): string {
+  const hour = Number(dhakaHour.format(new Date()));
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
   return "Good evening";
+}
+
+function subscribeToClock(onChange: () => void): () => void {
+  const id = setInterval(onChange, 60_000);
+  return () => clearInterval(id);
+}
+
+// useSyncExternalStore keeps the prerendered HTML ("Hello") identical on server and first client
+// render, then swaps in the real greeting — a build-time "Good morning" would otherwise stick.
+function useGreeting(): string {
+  return useSyncExternalStore(subscribeToClock, greetingNow, () => "Hello");
 }
 
 export default function OverviewPage() {
   const { business } = useAuth();
+  const greeting = useGreeting();
 
   const postsQuery = useQuery({
     queryKey: ["posts", "awaiting-approval"],
@@ -166,7 +182,7 @@ export default function OverviewPage() {
                 SalesPilot active
               </span>
               <h2 className="sp-display mt-3 text-2xl tracking-tight text-ink md:text-3xl">
-                {greeting()}, {business?.ownerName ?? "there"}.
+                {greeting}, {business?.ownerName ?? "there"}.
               </h2>
               <p className="mt-2 max-w-xl text-sm leading-6 text-ink/65">
                 Your routine customer work is being handled. Here are the decisions that still need you today.
