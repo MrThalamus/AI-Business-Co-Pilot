@@ -1197,6 +1197,12 @@ public class InboxServiceTests : IDisposable
             return Task.FromResult(Next);
         }
 
+        // SendReplyAsync calls this unconditionally after every successful send, not just
+        // negotiation-flavored ones — a real no-op, not NotSupportedException, is what lets every
+        // other SendReplyAsync test in this file exercise the send path at all.
+        public Task<bool> FinalizePendingAcceptanceAsync(Guid conversationId, CancellationToken ct = default) =>
+            Task.FromResult(false);
+
         public Task<Result<PagedResult<NegotiationResponse>>> ListAsync(
             int page, int pageSize, NegotiationStatus? status, CancellationToken ct = default) =>
             throw new NotSupportedException("Not exercised by InboxServiceTests.");

@@ -29,6 +29,14 @@ public interface INegotiationService
         string preferredLanguage,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Promotes this conversation's PendingAcceptance session (if any) to a real, closed deal.
+    /// Called from InboxService.SendReplyAsync right after a reply actually sends — an in-bounds
+    /// offer is a decision the moment it is made, but not a deal until the customer is actually
+    /// told. Returns false when there was no pending session to finalize.
+    /// </summary>
+    Task<bool> FinalizePendingAcceptanceAsync(Guid conversationId, CancellationToken ct = default);
+
     Task<Result<PagedResult<NegotiationResponse>>> ListAsync(
         int page,
         int pageSize,

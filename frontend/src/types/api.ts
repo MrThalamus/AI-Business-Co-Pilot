@@ -70,6 +70,8 @@ export enum NegotiationStatus {
   OwnerApproved = 3,
   OwnerRejected = 4,
   Abandoned = 5,
+  /** Offer clears the floor and a confirmation is drafted, but nobody has sent it yet. */
+  PendingAcceptance = 6,
 }
 
 // --- shared shapes ---

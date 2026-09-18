@@ -116,9 +116,12 @@ public class NegotiationService(
                 // the asking price is not a number to log as the deal price verbatim.
                 var agreed = Math.Min(customerOfferPrice.Value, negotiation.ListedPrice);
 
+                // Deliberately not AgreedWithinBounds yet: this is a decision, not yet a deal — the
+                // confirmation below is only ever a cached draft until the owner actually sends it
+                // (Inbox is suggest-only for everything else; a price should be no different).
+                // FinalizePendingAcceptanceAsync is what promotes this once that really happens.
                 negotiation.AgreedPrice = agreed;
-                negotiation.Status = NegotiationStatus.AgreedWithinBounds;
-                negotiation.ClosedAtUtc = DateTimeOffset.UtcNow;
+                negotiation.Status = NegotiationStatus.PendingAcceptance;
 
                 decision = NegotiationDecision.Accept;
                 priceToState = agreed;
@@ -168,6 +171,31 @@ public class NegotiationService(
                 ? $"Customer offered ৳{customerOfferPrice:0.##}, below the floor."
                 : null,
             negotiation.Status);
+    }
+
+    /// <summary>
+    /// Promotes a PendingAcceptance session to a real, closed deal — called from
+    /// InboxService.SendReplyAsync right after a reply for this conversation actually sends. There
+    /// is deliberately no text match against the cached draft: an owner who edits the confirmation
+    /// before sending is still confirming the same price, not a new one, so any reply going out
+    /// while a decision sits pending is what closes it.
+    /// </summary>
+    public async Task<bool> FinalizePendingAcceptanceAsync(Guid conversationId, CancellationToken ct = default)
+    {
+        var negotiation = await db.Negotiations.FirstOrDefaultAsync(
+            n => n.ConversationId == conversationId && n.Status == NegotiationStatus.PendingAcceptance, ct);
+
+        if (negotiation is null)
+        {
+            return false;
+        }
+
+        negotiation.Status = NegotiationStatus.AgreedWithinBounds;
+        negotiation.ClosedAtUtc = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+
+        return true;
     }
 
     public async Task<Result<PagedResult<NegotiationResponse>>> ListAsync(

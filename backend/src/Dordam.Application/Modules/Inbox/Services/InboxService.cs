@@ -335,7 +335,7 @@ public class InboxService(
                 ResponseLatencyMs = (int)(conversation.DraftGeneratedAtUtc.Value - latestInbound.SentAtUtc).TotalMilliseconds,
                 NegotiationOutcome = turn.Status switch
                 {
-                    NegotiationStatus.AgreedWithinBounds => "accepted",
+                    NegotiationStatus.AgreedWithinBounds or NegotiationStatus.PendingAcceptance => "accepted",
                     NegotiationStatus.EscalatedBelowFloor => "escalated",
                     _ => null,
                 },
@@ -542,6 +542,11 @@ public class InboxService(
         conversation.LastMessageAtUtc = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(ct);
+
+        // This reply actually reaching the customer is what turns a PendingAcceptance decision
+        // into a real, closed deal — see NegotiationService.ProcessOfferAsync's doc comment on why
+        // it stops short of that itself. A no-op when there is nothing pending for this thread.
+        await negotiations.FinalizePendingAcceptanceAsync(conversation.Id, ct);
 
         return Result<ConversationResponse>.Success(ToResponse(conversation));
     }

@@ -79,6 +79,14 @@ public enum NegotiationStatus
     OwnerApproved = 3,
     OwnerRejected = 4,
     Abandoned = 5,
+
+    /// <summary>
+    /// The offer clears the floor and a confirmation has been drafted, but nobody has sent it to
+    /// the customer yet — a real decision on paper, not yet a real deal. Distinct from Active (no
+    /// decision made at all) and from AgreedWithinBounds (the confirmation actually went out);
+    /// see NegotiationService.ProcessOfferAsync and InboxService.SendReplyAsync.
+    /// </summary>
+    PendingAcceptance = 6,
 }
 
 /// <summary>Whether a product can currently be sold.</summary>

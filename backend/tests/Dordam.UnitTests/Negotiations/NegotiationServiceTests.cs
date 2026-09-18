@@ -105,7 +105,7 @@ public class NegotiationServiceTests : IDisposable
     private Business GetBusiness(Guid businessId) => _db.Businesses.Single(b => b.Id == businessId);
 
     [Fact]
-    public async Task An_offer_at_or_above_the_floor_accepts_immediately()
+    public async Task An_offer_at_or_above_the_floor_is_a_pending_decision_not_yet_a_closed_deal()
     {
         var (product, conversation) = await SeedNegotiableProductAsync(BusinessA);
         var service = CreateService(BusinessA);
@@ -115,15 +115,15 @@ public class NegotiationServiceTests : IDisposable
             ownerStyleSamples: [], preferredLanguage: "banglish");
 
         Assert.False(result.RequiresEscalation);
-        Assert.Equal(NegotiationStatus.AgreedWithinBounds, result.Status);
+        Assert.Equal(NegotiationStatus.PendingAcceptance, result.Status);
 
         var saved = await _db.Negotiations.SingleAsync(n => n.Id == result.NegotiationId);
         Assert.Equal(850m, saved.AgreedPrice);
-        Assert.NotNull(saved.ClosedAtUtc);
+        Assert.Null(saved.ClosedAtUtc);
     }
 
     [Fact]
-    public async Task An_offer_exactly_at_the_floor_accepts_not_escalates()
+    public async Task An_offer_exactly_at_the_floor_is_pending_not_escalated()
     {
         var (product, conversation) = await SeedNegotiableProductAsync(BusinessA, price: 1000m, priceFloor: 800m);
         var service = CreateService(BusinessA);
@@ -133,10 +133,43 @@ public class NegotiationServiceTests : IDisposable
             ownerStyleSamples: [], preferredLanguage: "banglish");
 
         Assert.False(result.RequiresEscalation);
-        Assert.Equal(NegotiationStatus.AgreedWithinBounds, result.Status);
+        Assert.Equal(NegotiationStatus.PendingAcceptance, result.Status);
 
         var saved = await _db.Negotiations.SingleAsync(n => n.Id == result.NegotiationId);
         Assert.Equal(800m, saved.AgreedPrice);
+    }
+
+    [Fact]
+    public async Task FinalizePendingAcceptance_promotes_a_pending_session_to_a_closed_agreed_deal()
+    {
+        var (product, conversation) = await SeedNegotiableProductAsync(BusinessA);
+        var service = CreateService(BusinessA);
+
+        var offer = await service.ProcessOfferAsync(
+            GetBusiness(BusinessA), product, conversation.Id, "psid-1", customerOfferPrice: 850m,
+            ownerStyleSamples: [], preferredLanguage: "banglish");
+
+        Assert.Equal(NegotiationStatus.PendingAcceptance, offer.Status);
+
+        var finalized = await service.FinalizePendingAcceptanceAsync(conversation.Id);
+
+        Assert.True(finalized);
+
+        var saved = await _db.Negotiations.SingleAsync(n => n.Id == offer.NegotiationId);
+        Assert.Equal(NegotiationStatus.AgreedWithinBounds, saved.Status);
+        Assert.Equal(850m, saved.AgreedPrice);
+        Assert.NotNull(saved.ClosedAtUtc);
+    }
+
+    [Fact]
+    public async Task FinalizePendingAcceptance_is_a_no_op_when_nothing_is_pending()
+    {
+        var (_, conversation) = await SeedNegotiableProductAsync(BusinessA);
+        var service = CreateService(BusinessA);
+
+        var finalized = await service.FinalizePendingAcceptanceAsync(conversation.Id);
+
+        Assert.False(finalized);
     }
 
     [Fact]
@@ -291,7 +324,7 @@ public class NegotiationServiceTests : IDisposable
             GetBusiness(BusinessA), product, conversation.Id, "psid-1", customerOfferPrice: 850m,
             ownerStyleSamples: [], preferredLanguage: "banglish");
 
-        Assert.Equal(NegotiationStatus.AgreedWithinBounds, first.Status);
+        Assert.Equal(NegotiationStatus.PendingAcceptance, first.Status);
 
         var second = await service.ProcessOfferAsync(
             GetBusiness(BusinessA), product, conversation.Id, "psid-1", customerOfferPrice: 820m,

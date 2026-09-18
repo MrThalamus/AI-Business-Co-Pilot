@@ -12,6 +12,7 @@ const FILTERS = [
   { key: 'All', label: 'All', status: undefined },
   { key: 'Active', label: 'Active', status: NegotiationStatus.Active },
   { key: 'Escalated', label: 'Escalated', status: NegotiationStatus.EscalatedBelowFloor },
+  { key: 'Pending', label: 'Pending send', status: NegotiationStatus.PendingAcceptance },
   { key: 'Agreed', label: 'Agreed', status: NegotiationStatus.AgreedWithinBounds },
   { key: 'Rejected', label: 'Rejected', status: NegotiationStatus.OwnerRejected },
 ] as const;
@@ -32,6 +33,8 @@ function statusLabel(status: NegotiationStatus): string {
       return 'Rejected';
     case NegotiationStatus.Abandoned:
       return 'Abandoned';
+    case NegotiationStatus.PendingAcceptance:
+      return 'Pending send';
     default:
       return 'Unknown';
   }
@@ -47,6 +50,7 @@ function statusTone(status: NegotiationStatus): string {
     case NegotiationStatus.OwnerRejected:
     case NegotiationStatus.Abandoned:
       return 'bg-[#f3f4f7] text-[#697386]';
+    case NegotiationStatus.PendingAcceptance:
     default:
       return 'bg-[#fff7e8] text-[#b97809]';
   }
