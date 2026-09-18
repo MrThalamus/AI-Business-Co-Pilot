@@ -548,6 +548,30 @@ public class InboxServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Auto_sending_clears_the_cached_draft()
+    {
+        // Left populated, the inbox list and the compose box both kept showing the just-sent
+        // text as if it were still an unanswered suggestion.
+        await SetDmAutoReplyAsync(BusinessA, enabled: true, threshold: 0.95);
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA, "Are you open today?");
+        _drafter.Next = new ReplyDraftResult
+        {
+            Reply = "Yes, we're open 10am-8pm!",
+            Confidence = 0.97,
+            Category = "business_hours",
+            IsAutoReplyEligible = true,
+        };
+        _messenger.NextResult = new SendMessageResult(true, "mid.auto5", null, false);
+
+        var result = await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value!.SuggestedReply);
+        Assert.Null(result.Value.DraftConfidence);
+        Assert.Null(result.Value.DraftCategory);
+    }
+
+    [Fact]
     public async Task Auto_send_stays_off_by_default_even_for_an_eligible_category()
     {
         // DmAutoReplyEnabled defaults to false — the kill switch nobody has to remember to flip.
@@ -849,6 +873,25 @@ public class InboxServiceTests : IDisposable
             m => m.ConversationId == id && m.Direction == MessageDirection.Outbound);
 
         Assert.True(sent.IsAiGenerated);
+    }
+
+    [Fact]
+    public async Task Sending_a_reply_clears_the_cached_draft()
+    {
+        // Left populated, the inbox list and the compose box both kept showing the just-sent
+        // text as if it were still an unanswered suggestion — same reasoning as the auto-send
+        // path's equivalent assertion above.
+        var id = await SeedConversationWithInboundMessageAsync(BusinessA);
+        _drafter.Next = new ReplyDraftResult { Reply = "Yes, in stock!", Confidence = 0.9 };
+        await CreateService(BusinessA).GenerateDraftAsync(id);
+
+        _messenger.NextResult = new SendMessageResult(true, "mid.6", null, false);
+        var result = await CreateService(BusinessA)
+            .SendReplyAsync(id, new SendReplyRequest { Text = "Yes, in stock!" });
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value!.SuggestedReply);
+        Assert.Null(result.Value.DraftConfidence);
     }
 
     [Fact]

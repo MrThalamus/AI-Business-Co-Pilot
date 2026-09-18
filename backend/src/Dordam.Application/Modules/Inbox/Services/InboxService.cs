@@ -541,6 +541,11 @@ public class InboxService(
         conversation.Status = ConversationStatus.Open;
         conversation.LastMessageAtUtc = DateTimeOffset.UtcNow;
 
+        // The draft this reply came from (or replaced) no longer describes anything unsent —
+        // leaving it cached made the inbox list and the compose box both re-show text that was
+        // just delivered, as if it were still a pending suggestion.
+        ClearCachedDraft(conversation);
+
         await db.SaveChangesAsync(ct);
 
         // This reply actually reaching the customer is what turns a PendingAcceptance decision
@@ -779,6 +784,26 @@ public class InboxService(
         conversation.Status = ConversationStatus.Open;
         conversation.RequiresOwnerAttention = false;
         conversation.LastMessageAtUtc = DateTimeOffset.UtcNow;
+
+        // Same reasoning as the owner-send path in SendReplyAsync: the draft that was just
+        // auto-sent is no longer an outstanding suggestion.
+        ClearCachedDraft(conversation);
+    }
+
+    /// <summary>
+    /// Blanks every cached-draft field once its text has actually gone out to the customer —
+    /// by the owner (SendReplyAsync) or automatically (TryAutoSendAsync). Left populated, the
+    /// inbox list and the compose box both kept showing already-sent text as if it were still
+    /// an unsent suggestion.
+    /// </summary>
+    private static void ClearCachedDraft(Conversation conversation)
+    {
+        conversation.SuggestedReply = null;
+        conversation.DraftConfidence = null;
+        conversation.DraftGeneratedAtUtc = null;
+        conversation.DraftPromptVersion = null;
+        conversation.DraftCategory = null;
+        conversation.DraftIsAutoReplyEligible = null;
     }
 
     public async Task<Result<PagedResult<AutoSentMessageLogResponse>>> ListAutoSentLogAsync(
