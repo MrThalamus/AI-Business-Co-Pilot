@@ -1,13 +1,17 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useState } from 'react';
 import { Badge, Card, PageIntro } from '@/components/UI';
+import { ApiError } from '@/lib/api/client';
 import * as adminApi from '@/lib/api/admin';
 
 export default function AdminBusinessDetail() {
   const params = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const [planError, setPlanError] = useState<string | null>(null);
 
   const businessQuery = useQuery({
     queryKey: ['admin', 'businesses', params.id],
@@ -15,6 +19,18 @@ export default function AdminBusinessDetail() {
   });
 
   const business = businessQuery.data;
+
+  // Stage 0 of billing: no payment gateway is wired up yet, so this is the only way a
+  // business's plan changes — verify the payment out of band (bKash/Nagad/bank transfer),
+  // then grant or revoke Pro here.
+  const setPlanMutation = useMutation({
+    mutationFn: (planTier: 'Free' | 'Pro') => adminApi.setPlanTier(params.id, { planTier }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'businesses', params.id] });
+      setPlanError(null);
+    },
+    onError: (err) => setPlanError(err instanceof ApiError ? err.message : 'Could not update the plan.'),
+  });
 
   return (
     <div className="content">
@@ -36,7 +52,7 @@ export default function AdminBusinessDetail() {
 
       {business && (
         <>
-          <div className="grid-3">
+          <div className="grid-4">
             <Card className="stat-card">
               <div className="stat-label">Signed up</div>
               <div className="stat-value" style={{ fontSize: 18 }}>
@@ -59,6 +75,32 @@ export default function AdminBusinessDetail() {
               <div className="stat-label">Products</div>
               <div className="stat-value">{business.productCount}</div>
               <div className="stat-meta">Listed on the catalogue</div>
+            </Card>
+            <Card className="stat-card">
+              <div className="stat-label">Plan</div>
+              <div className="stat-value" style={{ fontSize: 18 }}>
+                <Badge tone={business.planTier === 'Pro' ? 'blue' : 'gray'}>{business.planTier}</Badge>
+              </div>
+              <div className="stat-meta" style={{ marginBottom: 8 }}>
+                {business.planUpdatedAtUtc
+                  ? `Changed ${new Date(business.planUpdatedAtUtc).toLocaleDateString()}`
+                  : 'Never changed — still the sign-up default'}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={setPlanMutation.isPending}
+                onClick={() => setPlanMutation.mutate(business.planTier === 'Pro' ? 'Free' : 'Pro')}
+              >
+                {setPlanMutation.isPending
+                  ? 'Updating…'
+                  : business.planTier === 'Pro'
+                    ? 'Revoke Pro'
+                    : 'Grant Pro'}
+              </button>
+              {planError && (
+                <p style={{ fontSize: 9, color: '#b91c1c', marginTop: 6 }}>{planError}</p>
+              )}
             </Card>
           </div>
 

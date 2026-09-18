@@ -53,6 +53,22 @@ public class AnalyticsService(IDordamDbContext db, ITenantProvider tenant) : IAn
                 ResultError.Unauthorized, "No business is signed in.");
         }
 
+        var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business is null)
+        {
+            return Result<PagedResult<ProductGrowthResponse>>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        // The businesswide summary (GetSummaryAsync) stays free for everyone — this is the
+        // per-product deep-dive on top of it, which is the part Free tier doesn't get.
+        if (PlanGate.RequirePro<PagedResult<ProductGrowthResponse>>(business, "Per-product analytics")
+            is { } gate)
+        {
+            return gate;
+        }
+
         page = page < 1 ? 1 : page;
         pageSize = pageSize is < 1 or > MaxPageSize ? 20 : pageSize;
 
@@ -82,6 +98,18 @@ public class AnalyticsService(IDordamDbContext db, ITenantProvider tenant) : IAn
         if (tenant.BusinessId is not { } businessId)
         {
             return Result<ProductGrowthResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business is null)
+        {
+            return Result<ProductGrowthResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<ProductGrowthResponse>(business, "Per-product analytics") is { } gate)
+        {
+            return gate;
         }
 
         var exists = await db.Products.AsNoTracking().AnyAsync(p => p.Id == productId, ct);

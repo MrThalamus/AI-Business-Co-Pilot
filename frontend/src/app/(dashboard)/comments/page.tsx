@@ -13,8 +13,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { LanguageSelect } from "@/components/LanguageSelect";
+import { UsageMeter } from "@/components/UI";
 import { ApiError } from "@/lib/api/client";
 import * as commentsApi from "@/lib/api/comments";
+import * as usageApi from "@/lib/api/usage";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { CommentIntent, CommentStatus, type AiLanguage, type CommentResponse } from "@/types/api";
 
@@ -114,6 +116,11 @@ export default function CommentsPage() {
     queryFn: () => commentsApi.listComments({ pageSize: 50 }),
   });
 
+  const usageQuery = useQuery({
+    queryKey: ["usage-summary"],
+    queryFn: usageApi.getSummary,
+  });
+
   const all = commentsQuery.data?.items ?? [];
 
   const visible = all.filter((item) => {
@@ -163,6 +170,7 @@ export default function CommentsPage() {
       commentsApi.reclassifyComment(vars.id, { language: vars.language }),
     onSuccess: (updated) => {
       invalidate();
+      queryClient.invalidateQueries({ queryKey: ["usage-summary"] });
       setReply(updated.suggestedReply ?? "");
       setActionError(null);
     },
@@ -449,6 +457,16 @@ export default function CommentsPage() {
                           <RefreshCw size={13} className={reclassifyMutation.isPending ? "animate-spin" : ""} />
                           {reclassifyMutation.isPending ? "Regenerating…" : "Regenerate"}
                         </button>
+                      </div>
+                    )}
+
+                    {usageQuery.data && (
+                      <div className="mt-4">
+                        <UsageMeter
+                          label="AI classifications"
+                          used={usageQuery.data.commentClassifications.used}
+                          limit={usageQuery.data.commentClassifications.limit}
+                        />
                       </div>
                     )}
                   </div>

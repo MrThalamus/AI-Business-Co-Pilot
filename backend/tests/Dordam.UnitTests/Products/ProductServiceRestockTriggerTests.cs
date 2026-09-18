@@ -39,7 +39,7 @@ public class ProductServiceRestockTriggerTests : IDisposable
         _db.Businesses.Add(new Business
         {
             Id = BusinessId, Email = "a@shop.com.bd", PasswordHash = "x",
-            OwnerName = "Owner", BusinessName = "Shop",
+            OwnerName = "Owner", BusinessName = "Shop", PlanTier = PlanTier.Pro,
         });
 
         var product = new Product

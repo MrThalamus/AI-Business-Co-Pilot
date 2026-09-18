@@ -16,8 +16,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { LanguageSelect } from '@/components/LanguageSelect';
+import { UsageMeter } from '@/components/UI';
 import { ApiError } from '@/lib/api/client';
 import * as inboxApi from '@/lib/api/inbox';
+import * as usageApi from '@/lib/api/usage';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import {
   ConversationStatus,
@@ -114,6 +116,11 @@ export default function InboxPage() {
     enabled: channel === 'facebook',
   });
 
+  const usageQuery = useQuery({
+    queryKey: ['usage-summary'],
+    queryFn: usageApi.getSummary,
+  });
+
   const conversations = isDemoChannel ? [] : conversationsQuery.data?.items ?? [];
   const filtered = conversations.filter(
     (c) => !query || (c.customerName ?? '').toLowerCase().includes(query.toLowerCase()),
@@ -169,6 +176,7 @@ export default function InboxPage() {
     mutationFn: () => inboxApi.draftReply(selectedSummary!.id, { language: draftLanguage }),
     onSuccess: (conv) => {
       invalidate();
+      queryClient.invalidateQueries({ queryKey: ['usage-summary'] });
       setDraft(conv.suggestedReply ?? '');
       setActionError(null);
     },
@@ -447,6 +455,16 @@ export default function InboxPage() {
                     </button>
                   </div>
                 </div>
+
+                {usageQuery.data && (
+                  <div className="mb-2">
+                    <UsageMeter
+                      label="AI drafts"
+                      used={usageQuery.data.inboxDrafts.used}
+                      limit={usageQuery.data.inboxDrafts.limit}
+                    />
+                  </div>
+                )}
 
                 <div className="flex items-end gap-2 rounded-xl border border-[#dfe2e9] bg-[#fafbfc] p-2 focus-within:border-[#bfc1f1]">
                   <textarea

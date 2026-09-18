@@ -43,12 +43,12 @@ public class RestockServiceTests : IDisposable
                 Id = BusinessA, Email = "a@shop.com.bd", PasswordHash = "x",
                 OwnerName = "Owner A", BusinessName = "Shop A",
                 FacebookPageId = "page-a", EncryptedPageAccessToken = "enc:page-token-a",
-                PageTokenIsValid = true,
+                PageTokenIsValid = true, PlanTier = PlanTier.Pro,
             },
             new Business
             {
                 Id = BusinessB, Email = "b@shop.com.bd", PasswordHash = "x",
-                OwnerName = "Owner B", BusinessName = "Shop B",
+                OwnerName = "Owner B", BusinessName = "Shop B", PlanTier = PlanTier.Pro,
             });
 
         var product = new Product
@@ -208,6 +208,43 @@ public class RestockServiceTests : IDisposable
         var pendingResult = await CreateService(BusinessB).GetPendingAsync();
         Assert.True(pendingResult.IsSuccess);
         Assert.Empty(pendingResult.Value!);
+    }
+
+    [Fact]
+    public async Task A_free_tier_business_is_blocked_from_restock_entirely()
+    {
+        var freeBusinessId = Guid.CreateVersion7();
+
+        _db.Businesses.Add(new Business
+        {
+            Id = freeBusinessId, Email = "free@shop.com.bd", PasswordHash = "x",
+            OwnerName = "Free Owner", BusinessName = "Free Shop", PlanTier = PlanTier.Free,
+        });
+
+        var freeProduct = new Product
+        {
+            BusinessId = freeBusinessId, Name = "Free Tier Saree", Price = 2000m,
+            StockStatus = StockStatus.OutOfStock, StockQuantity = 0,
+        };
+
+        _db.Products.Add(freeProduct);
+        await _db.SaveChangesAsync();
+
+        var service = CreateService(freeBusinessId);
+
+        var waitlist = await service.GetWaitlistAsync(freeProduct.Id);
+        Assert.Equal(ResultError.PlanRequired, waitlist.Error);
+
+        var pending = await service.GetPendingAsync();
+        Assert.Equal(ResultError.PlanRequired, pending.Error);
+
+        var notify = await service.SendPendingNotificationsAsync(freeProduct.Id);
+        Assert.Equal(ResultError.PlanRequired, notify.Error);
+
+        // The stock-change trigger stays silent for a Free-tier product too — nothing gets
+        // staged for a plan that can never see or send it.
+        await service.PrepareNotificationsAsync(freeBusinessId, freeProduct.Id);
+        Assert.False(await _db.RestockNotifications.AnyAsync(n => n.ProductId == freeProduct.Id));
     }
 
     public void Dispose()

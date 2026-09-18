@@ -83,6 +83,21 @@ public class Business : BaseEntity
 
     public string? WhatsAppPhoneNumberId { get; set; }
 
+    // --- billing ---
+
+    /// <summary>
+    /// Free by default for every new sign-up. Restock and Price Negotiation are Pro-only in
+    /// their entirety — see PlanGate.RequirePro's call sites in RestockService and
+    /// NegotiationService, and the Products create/update gate for the negotiation-bound fields
+    /// specifically. Until a real payment gateway is wired up, the only way this changes is the
+    /// platform admin's manual grant (AdminController's PATCH .../plan) after verifying payment
+    /// out of band — see AdminOverviewService.SetPlanTierAsync.
+    /// </summary>
+    public PlanTier PlanTier { get; set; } = PlanTier.Free;
+
+    /// <summary>Null until an admin has ever changed this business's plan.</summary>
+    public DateTimeOffset? PlanUpdatedAtUtc { get; set; }
+
     // --- module switches: the co-pilot fits the business, not the other way round ---
 
     public bool NegotiationEnabled { get; set; }

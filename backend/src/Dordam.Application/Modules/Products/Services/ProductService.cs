@@ -94,6 +94,21 @@ public class ProductService(
             return Result<ProductResponse>.Failure(ResultError.Validation, error);
         }
 
+        if (RequestsNegotiation(request.NegotiationEnabled, request.PriceFloor, request.MaxDiscountPercent))
+        {
+            var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+            if (business is null)
+            {
+                return Result<ProductResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+            }
+
+            if (PlanGate.RequirePro<ProductResponse>(business, "Price negotiation") is { } gate)
+            {
+                return gate;
+            }
+        }
+
         var product = new Product
         {
             BusinessId = businessId,
@@ -120,7 +135,7 @@ public class ProductService(
         UpdateProductRequest request,
         CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<ProductResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
         }
@@ -136,6 +151,24 @@ public class ProductService(
             is { } error)
         {
             return Result<ProductResponse>.Failure(ResultError.Validation, error);
+        }
+
+        // Same gate as CreateAsync — checked against what the request is asking for, not what the
+        // product already has, so a Free-tier business editing an already-negotiable product (e.g.
+        // after downgrading) is told plainly rather than having the fields quietly wiped or kept.
+        if (RequestsNegotiation(request.NegotiationEnabled, request.PriceFloor, request.MaxDiscountPercent))
+        {
+            var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+            if (business is null)
+            {
+                return Result<ProductResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+            }
+
+            if (PlanGate.RequirePro<ProductResponse>(business, "Price negotiation") is { } gate)
+            {
+                return gate;
+            }
         }
 
         product.Name = request.Name.Trim();
@@ -262,6 +295,15 @@ public class ProductService(
 
     private static string? Clean(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// True if the request is asking for any amount of negotiation capability — the plan gate
+    /// checks this rather than the toggle alone, so a Free-tier caller cannot back into a floor
+    /// by setting PriceFloor/MaxDiscountPercent with NegotiationEnabled left false.
+    /// </summary>
+    private static bool RequestsNegotiation(
+        bool negotiationEnabled, decimal? priceFloor, decimal? maxDiscountPercent) =>
+        negotiationEnabled || priceFloor.HasValue || maxDiscountPercent.HasValue;
 
     private static ProductResponse ToResponse(Product product) => new()
     {

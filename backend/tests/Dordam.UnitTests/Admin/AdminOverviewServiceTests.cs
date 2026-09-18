@@ -376,6 +376,68 @@ public class AdminOverviewServiceTests : IDisposable
         Assert.Null(result.Value.AverageResponseLatencyMs);
     }
 
+    // --- plan tier (Stage 0 billing) ------------------------------------------------------
+
+    [Fact]
+    public async Task Setting_the_plan_tier_to_Pro_persists_and_stamps_the_update_time()
+    {
+        var before = await _db.Businesses.AsNoTracking().SingleAsync(b => b.Id == BusinessA);
+        Assert.Equal(PlanTier.Free, before.PlanTier);
+        Assert.Null(before.PlanUpdatedAtUtc);
+
+        var result = await _service.SetPlanTierAsync(BusinessA, "Pro");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Pro", result.Value!.PlanTier);
+        Assert.NotNull(result.Value.PlanUpdatedAtUtc);
+
+        var after = await _db.Businesses.AsNoTracking().SingleAsync(b => b.Id == BusinessA);
+        Assert.Equal(PlanTier.Pro, after.PlanTier);
+        Assert.NotNull(after.PlanUpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task Setting_the_plan_tier_back_to_Free_reverts_it()
+    {
+        await _service.SetPlanTierAsync(BusinessA, "Pro");
+
+        var result = await _service.SetPlanTierAsync(BusinessA, "Free");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Free", result.Value!.PlanTier);
+    }
+
+    [Fact]
+    public async Task An_unrecognised_plan_tier_string_is_refused()
+    {
+        var result = await _service.SetPlanTierAsync(BusinessA, "Enterprise");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.Validation, result.Error);
+
+        var unchanged = await _db.Businesses.AsNoTracking().SingleAsync(b => b.Id == BusinessA);
+        Assert.Equal(PlanTier.Free, unchanged.PlanTier);
+    }
+
+    [Fact]
+    public async Task Setting_the_plan_tier_on_the_admin_seed_row_itself_is_refused()
+    {
+        // AdminId has Role.Admin, not Owner — it has no plan of its own to grant, and this must
+        // never accidentally light up a "Pro" flag on the platform's own admin account.
+        var result = await _service.SetPlanTierAsync(AdminId, "Pro");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.NotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task Setting_the_plan_tier_on_an_unknown_business_is_not_found()
+    {
+        var result = await _service.SetPlanTierAsync(Guid.CreateVersion7(), "Pro");
+
+        Assert.Equal(ResultError.NotFound, result.Error);
+    }
+
     public void Dispose()
     {
         _db.Dispose();

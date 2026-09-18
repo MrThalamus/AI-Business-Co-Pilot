@@ -10,6 +10,7 @@ using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Application.Modules.Products.Services;
 using Dordam.Application.Modules.Restock.Services;
 using Dordam.Application.Modules.StyleCalibration.Services;
+using Dordam.Application.Modules.Usage.Services;
 using Dordam.Application.Modules.Webhooks.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<IAdminOverviewService, AdminOverviewService>();
         services.AddScoped<IDemoSeedService, DemoSeedService>();
+        services.AddScoped<IUsageService, UsageService>();
 
         // Injected rather than DateTimeOffset.UtcNow so expiry and single-use consumption can be
         // tested without waiting for real minutes to pass.

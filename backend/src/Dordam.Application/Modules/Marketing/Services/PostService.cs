@@ -8,6 +8,7 @@ using Dordam.Application.Common.Interfaces.Storage;
 using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Marketing.Dtos;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Marketing;
@@ -197,6 +198,36 @@ public class PostService(
         {
             return Result<PostResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
         }
+
+        if (business.PlanTier != PlanTier.Pro)
+        {
+            var monthStart = UsageLimits.StartOfCurrentMonthUtc();
+
+            // >= on DateTimeOffset filtered client-side, same reasoning as every other
+            // DateTimeOffset comparison in this codebase — SQLite (used in tests) cannot
+            // translate it; PostgreSQL (production) translates the query fine either way.
+            var occurredAtUtc = await db.AiUsageEvents
+                .Where(e => e.BusinessId == businessId && e.Feature == UsageLimits.MarketingGenerate)
+                .Select(e => e.OccurredAtUtc)
+                .ToListAsync(ct);
+
+            var usedThisMonth = occurredAtUtc.Count(d => d >= monthStart);
+
+            if (usedThisMonth >= UsageLimits.FreeMarketingGeneratesPerMonth)
+            {
+                return Result<PostResponse>.Failure(
+                    ResultError.PlanRequired,
+                    $"You've used all {UsageLimits.FreeMarketingGeneratesPerMonth} free AI generations "
+                        + "this month. Upgrade to Pro for unlimited Marketing generation.");
+            }
+        }
+
+        db.AiUsageEvents.Add(new AiUsageEvent
+        {
+            BusinessId = businessId,
+            Feature = UsageLimits.MarketingGenerate,
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+        });
 
         var refinement = await imageRefiner.RefineAsync(businessId, post.RawImageUrl, ct);
 

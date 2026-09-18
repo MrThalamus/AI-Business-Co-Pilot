@@ -11,13 +11,16 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { LanguageSelect } from '@/components/LanguageSelect';
+import { UsageMeter } from '@/components/UI';
 import { ApiError } from '@/lib/api/client';
 import * as postsApi from '@/lib/api/posts';
 import * as productsApi from '@/lib/api/products';
+import * as usageApi from '@/lib/api/usage';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { PostStatus, type AiLanguage, type PostResponse } from '@/types/api';
 
@@ -47,6 +50,11 @@ export default function MarketingPage() {
   const productsQuery = useQuery({
     queryKey: ['products'],
     queryFn: () => productsApi.listProducts({ page: 1, pageSize: 50 }),
+  });
+
+  const usageQuery = useQuery({
+    queryKey: ['usage-summary'],
+    queryFn: usageApi.getSummary,
   });
 
   const posts = postsQuery.data?.items ?? [];
@@ -135,10 +143,23 @@ export default function MarketingPage() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => postsApi.deletePost(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['posts'] });
+      setSelectedId(null);
+      setActionError(null);
+    },
+    onError: (err) => {
+      setActionError(err instanceof ApiError ? err.message : 'Could not delete this post.');
+    },
+  });
+
   const generateMutation = useMutation({
     mutationFn: () => postsApi.generateCaption(selected!.id, { language: captionLanguage }),
     onSuccess: (post) => {
       queryClient.invalidateQueries({ queryKey: ['posts'] });
+      queryClient.invalidateQueries({ queryKey: ['usage-summary'] });
       setCaptionDraft(post.generatedCaption ?? '');
       setActionError(null);
     },
@@ -219,10 +240,13 @@ export default function MarketingPage() {
               <p className="p-4 text-[10px] text-[#969eae]">No posts yet. Click + to upload a photo.</p>
             )}
             {posts.map((item) => (
-              <button
+              <div
                 key={item.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => setSelectedId(item.id)}
-                className={`w-full border-b border-[#eef0f4] px-4 py-4 text-left transition ${
+                onKeyDown={(e) => e.key === 'Enter' && setSelectedId(item.id)}
+                className={`group relative w-full border-b border-[#eef0f4] px-4 py-4 text-left transition cursor-pointer ${
                   selected?.id === item.id ? 'bg-[#fafaff] shadow-[inset_3px_0_#5b5ce2]' : 'hover:bg-[#fafbfc]'
                 }`}
               >
@@ -230,7 +254,7 @@ export default function MarketingPage() {
                   <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eef0f5] text-[#8a92a4]">
                     <ImageIcon size={17} />
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 pr-6">
                     <p className="truncate text-xs font-bold text-[#292e3e]">
                       {item.productName ?? 'Untitled product'}
                     </p>
@@ -242,7 +266,22 @@ export default function MarketingPage() {
                     </div>
                   </div>
                 </div>
-              </button>
+                <button
+                  type="button"
+                  title="Delete post"
+                  aria-label="Delete post"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (window.confirm('Delete this post permanently? This cannot be undone.')) {
+                      deleteMutation.mutate(item.id);
+                    }
+                  }}
+                  disabled={deleteMutation.isPending}
+                  className="absolute right-3 top-4 rounded-lg p-1.5 text-[#b7bcc9] opacity-0 hover:bg-[#fff0ef] hover:text-[#d65353] group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
             ))}
           </div>
         </aside>
@@ -287,6 +326,16 @@ export default function MarketingPage() {
                 {actionError && (
                   <div className="rounded-xl border border-[#f3d6da] bg-[#fff4f5] p-3 text-[10px] text-[#a53b49]">
                     {actionError}
+                  </div>
+                )}
+
+                {usageQuery.data && (
+                  <div className="rounded-xl border border-[#e5e7ee] bg-white p-3">
+                    <UsageMeter
+                      label="AI generations"
+                      used={usageQuery.data.marketingGenerates.used}
+                      limit={usageQuery.data.marketingGenerates.limit}
+                    />
                   </div>
                 )}
 

@@ -48,6 +48,8 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
 
     public DbSet<PilotInteractionMetric> PilotInteractionMetrics => Set<PilotInteractionMetric>();
 
+    public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
+
     public DbSet<FacebookConnectHandshake> FacebookConnectHandshakes =>
         Set<FacebookConnectHandshake>();
 
@@ -77,6 +79,7 @@ public class DordamDbContext(DbContextOptions<DordamDbContext> options, ITenantP
         modelBuilder.Entity<ProductEngagementStat>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<MetaPermissionUsage>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
         modelBuilder.Entity<PilotInteractionMetric>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
+        modelBuilder.Entity<AiUsageEvent>().HasQueryFilter(e => e.BusinessId == _tenant.BusinessId);
 
         // FacebookConnectHandshake, DataDeletionRequest and EmailVerificationToken are missing from
         // that list deliberately, and are the omissions that look like a mistake. All three are

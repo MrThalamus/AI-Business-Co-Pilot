@@ -3,13 +3,24 @@ using Dordam.Application.Modules.Admin.Dtos;
 
 namespace Dordam.Application.Modules.Admin.Services;
 
-/// <summary>Read-only, cross-tenant views for the platform admin. Nothing here writes anything.</summary>
+/// <summary>
+/// Cross-tenant views for the platform admin. Everything here is read-only except
+/// <see cref="SetPlanTierAsync"/>, the one deliberate exception — see its own doc.
+/// </summary>
 public interface IAdminOverviewService
 {
     Task<Result<PagedResult<AdminBusinessSummaryResponse>>> ListBusinessesAsync(
         int page, int pageSize, CancellationToken ct = default);
 
     Task<Result<AdminBusinessDetailResponse>> GetBusinessAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Stage 0 of billing: no payment gateway is wired up yet, so this is the only way a
+    /// business's plan changes — the admin verifies a payment out of band (bKash/Nagad/bank
+    /// transfer, tracked outside this system for now) and grants or revokes Pro by hand.
+    /// </summary>
+    Task<Result<AdminBusinessDetailResponse>> SetPlanTierAsync(
+        Guid id, string planTier, CancellationToken ct = default);
 
     Task<Result<AdminPlatformStatsResponse>> GetStatsAsync(CancellationToken ct = default);
 

@@ -1,9 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Badge, Card, PageIntro } from '@/components/UI';
 import { ApiError } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import * as productsApi from '@/lib/api/products';
 import { StockStatus, type ProductResponse } from '@/types/api';
 
@@ -21,6 +23,8 @@ function stockLabel(status: StockStatus): string {
 }
 
 function ProductCard({ product }: { product: ProductResponse }) {
+  const { business } = useAuth();
+  const isPro = business?.planTier === 'Pro';
   const queryClient = useQueryClient();
   const [quantity, setQuantity] = useState(String(product.stockQuantity));
   const [status, setStatus] = useState<StockStatus>(product.stockStatus);
@@ -41,6 +45,15 @@ function ProductCard({ product }: { product: ProductResponse }) {
       setError(null);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not update stock.'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => productsApi.deleteProduct(product.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+    onError: (err) =>
+      setError(err instanceof ApiError ? err.message : 'Could not delete this product.'),
   });
 
   const dirty = Number(quantity) !== product.stockQuantity || status !== product.stockStatus;
@@ -74,11 +87,43 @@ function ProductCard({ product }: { product: ProductResponse }) {
     <Card className="product-card">
       <div className="product-image">🛍️</div>
       <div className="product-body">
-        <div className="row">
+        <div className="row" style={{ alignItems: 'center' }}>
           <div className="product-name">{product.name}</div>
-          <Badge tone={product.stockStatus === StockStatus.InStock ? 'green' : 'red'}>
-            {stockLabel(product.stockStatus)}
-          </Badge>
+          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <Badge tone={product.stockStatus === StockStatus.InStock ? 'green' : 'red'}>
+              {stockLabel(product.stockStatus)}
+            </Badge>
+            <button
+              type="button"
+              title="Delete product"
+              aria-label="Delete product"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (window.confirm(`Delete "${product.name}" permanently? This cannot be undone.`)) {
+                  deleteMutation.mutate();
+                }
+              }}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                cursor: 'pointer',
+                padding: 4,
+                borderRadius: 6,
+                color: '#b7bcc9',
+                display: 'flex',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = '#d65353';
+                e.currentTarget.style.background = '#fff0ef';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = '#b7bcc9';
+                e.currentTarget.style.background = 'transparent';
+              }}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
         </div>
         <div className="product-price">৳{product.price.toLocaleString()}</div>
 
@@ -115,18 +160,28 @@ function ProductCard({ product }: { product: ProductResponse }) {
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #eef0f5' }}>
           <div className="row" style={{ alignItems: 'center' }}>
             <span style={{ fontSize: 10, fontWeight: 700, color: '#31374a' }}>AI negotiation</span>
-            <button
-              type="button"
-              aria-pressed={negotiationEnabled}
-              className={`switch ${negotiationEnabled ? 'on' : ''}`}
-              style={{ border: 'none', cursor: 'pointer', padding: 3 }}
-              onClick={() => setNegotiationEnabled((v) => !v)}
-            >
-              <span />
-            </button>
+            {isPro ? (
+              <button
+                type="button"
+                aria-pressed={negotiationEnabled}
+                className={`switch ${negotiationEnabled ? 'on' : ''}`}
+                style={{ border: 'none', cursor: 'pointer', padding: 3 }}
+                onClick={() => setNegotiationEnabled((v) => !v)}
+              >
+                <span />
+              </button>
+            ) : (
+              <Badge tone="blue">PRO</Badge>
+            )}
           </div>
 
-          {negotiationEnabled && (
+          {!isPro && (
+            <p style={{ fontSize: 9, color: '#8d95a5', marginTop: 6 }}>
+              Upgrade to Pro to let AI bargain on this product within a floor you set.
+            </p>
+          )}
+
+          {isPro && negotiationEnabled && (
             <div className="row" style={{ marginTop: 8, gap: 6 }}>
               <div style={{ flex: 1 }}>
                 <label style={{ fontSize: 9, color: '#8d95a5' }}>Floor (৳)</label>
@@ -155,7 +210,7 @@ function ProductCard({ product }: { product: ProductResponse }) {
             </div>
           )}
 
-          {product.negotiationEnabled && product.effectiveFloor !== null && (
+          {isPro && product.negotiationEnabled && product.effectiveFloor !== null && (
             <p style={{ fontSize: 9, color: '#8d95a5', marginTop: 6 }}>
               Currently enforced floor: ৳{product.effectiveFloor.toLocaleString()}
             </p>
@@ -163,6 +218,7 @@ function ProductCard({ product }: { product: ProductResponse }) {
 
           {negotiationError && <p style={{ fontSize: 9, color: '#b91c1c', marginTop: 6 }}>{negotiationError}</p>}
 
+          {isPro && (
           <button
             className="btn btn-sm"
             style={{ marginTop: 8, width: '100%' }}
@@ -171,6 +227,7 @@ function ProductCard({ product }: { product: ProductResponse }) {
           >
             {updateNegotiationMutation.isPending ? 'Saving…' : 'Save negotiation settings'}
           </button>
+          )}
         </div>
       </div>
     </Card>

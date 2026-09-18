@@ -435,6 +435,7 @@ public class AuthService(
         StyleCalibrated = business.StyleCalibratedAtUtc is not null,
         PreferredLanguage = business.PreferredLanguage,
         Role = business.Role.ToString(),
+        PlanTier = business.PlanTier.ToString(),
     };
 
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();

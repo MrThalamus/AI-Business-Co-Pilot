@@ -1,5 +1,16 @@
 namespace Dordam.Domain.Enums;
 
+/// <summary>
+/// A business's subscription level. Free is the default for every new sign-up; nothing upgrades
+/// a business to Pro except billing actually confirming payment — see the plan-gating helper in
+/// Dordam.Application/Common/Models/PlanGate.cs for where this is enforced.
+/// </summary>
+public enum PlanTier
+{
+    Free = 0,
+    Pro = 1,
+}
+
 /// <summary>Channel a post, comment, conversation or notification belongs to.</summary>
 public enum SocialPlatform
 {

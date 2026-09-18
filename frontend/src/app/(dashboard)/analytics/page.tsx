@@ -3,16 +3,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { Badge, Card, PageIntro } from '@/components/UI';
 import * as analyticsApi from '@/lib/api/analytics';
+import { useAuth } from '@/lib/auth/AuthProvider';
 
 export default function Analytics() {
+  const { business } = useAuth();
+  const isPro = business?.planTier === 'Pro';
+
   const summaryQuery = useQuery({
     queryKey: ['analytics', 'summary'],
     queryFn: () => analyticsApi.getSummary(),
   });
 
+  // Per-product detail is Pro-only on the backend (402 PlanRequired) — the businesswide
+  // summary above stays free for everyone, so only this query is gated.
   const productsQuery = useQuery({
     queryKey: ['analytics', 'products', 'all'],
     queryFn: () => analyticsApi.listProductGrowth({ pageSize: 20 }),
+    enabled: isPro,
   });
 
   const summary = summaryQuery.data;
@@ -137,59 +144,73 @@ export default function Analytics() {
       <div style={{ height: 14 }} />
 
       <Card className="card-pad">
-        <PageIntro title="Product performance" description="Compare demand, conversion and health." />
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th>Inquiries</th>
-              <th>Sales</th>
-              <th>Conversion</th>
-              <th>Health</th>
-            </tr>
-          </thead>
-          <tbody>
-            {productsQuery.isLoading && (
+        <PageIntro
+          title="Product performance"
+          description="Compare demand, conversion and health."
+          action={!isPro ? <Badge tone="blue">PRO</Badge> : undefined}
+        />
+        {!isPro ? (
+          <div style={{ textAlign: 'center', padding: '28px 10px' }}>
+            <p style={{ fontSize: 11, color: '#8d95a5', marginBottom: 12 }}>
+              Per-product inquiry, conversion and stale-stock detail is a Pro feature. The totals
+              above stay free — this is the deeper, product-by-product breakdown on top of them.
+            </p>
+            <button type="button" className="btn btn-primary btn-sm">Upgrade to Pro</button>
+          </div>
+        ) : (
+          <table className="table">
+            <thead>
               <tr>
-                <td colSpan={5} className="muted">
-                  Loading…
-                </td>
+                <th>Product</th>
+                <th>Inquiries</th>
+                <th>Sales</th>
+                <th>Conversion</th>
+                <th>Health</th>
               </tr>
-            )}
-            {!productsQuery.isLoading && products.length === 0 && (
-              <tr>
-                <td colSpan={5} className="muted">
-                  No product activity yet.
-                </td>
-              </tr>
-            )}
-            {products.map((p) => {
-              const conversion = p.inquiryToSaleRatio !== null ? `${(p.inquiryToSaleRatio * 100).toFixed(1)}%` : '—';
-              const health = p.isStale
-                ? 'Stale'
-                : p.totalInquiryCount === 0
-                  ? 'No data'
-                  : p.inquiryToSaleRatio !== null && p.inquiryToSaleRatio < 0.1
-                    ? 'Needs attention'
-                    : 'Strong';
-              const tone = health === 'Strong' ? 'green' : health === 'Stale' ? 'red' : health === 'No data' ? 'gray' : 'amber';
-
-              return (
-                <tr key={p.productId}>
-                  <td>
-                    <strong>{p.productName}</strong>
-                  </td>
-                  <td>{p.totalInquiryCount}</td>
-                  <td>{p.saleCount}</td>
-                  <td>{conversion}</td>
-                  <td>
-                    <Badge tone={tone}>{health}</Badge>
+            </thead>
+            <tbody>
+              {productsQuery.isLoading && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Loading…
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+              {!productsQuery.isLoading && products.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    No product activity yet.
+                  </td>
+                </tr>
+              )}
+              {products.map((p) => {
+                const conversion = p.inquiryToSaleRatio !== null ? `${(p.inquiryToSaleRatio * 100).toFixed(1)}%` : '—';
+                const health = p.isStale
+                  ? 'Stale'
+                  : p.totalInquiryCount === 0
+                    ? 'No data'
+                    : p.inquiryToSaleRatio !== null && p.inquiryToSaleRatio < 0.1
+                      ? 'Needs attention'
+                      : 'Strong';
+                const tone = health === 'Strong' ? 'green' : health === 'Stale' ? 'red' : health === 'No data' ? 'gray' : 'amber';
+
+                return (
+                  <tr key={p.productId}>
+                    <td>
+                      <strong>{p.productName}</strong>
+                    </td>
+                    <td>{p.totalInquiryCount}</td>
+                    <td>{p.saleCount}</td>
+                    <td>{conversion}</td>
+                    <td>
+                      <Badge tone={tone}>{health}</Badge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </Card>
     </div>
   );

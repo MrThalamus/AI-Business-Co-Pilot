@@ -8,6 +8,7 @@ using Dordam.Application.Modules.Inbox.Services;
 using Dordam.Application.Modules.Negotiations.Dtos;
 using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
@@ -67,6 +68,7 @@ public class InboxServiceTests : IDisposable
                 EncryptedPageAccessToken = "enc:page-token-a",
                 PageTokenIsValid = true,
                 NegotiationEnabled = true,
+                PlanTier = PlanTier.Pro,
             },
             new Business
             {
@@ -75,6 +77,7 @@ public class InboxServiceTests : IDisposable
                 PasswordHash = "x",
                 OwnerName = "Owner B",
                 BusinessName = "Shop B",
+                PlanTier = PlanTier.Pro,
             });
 
         _db.SaveChanges();
@@ -569,6 +572,37 @@ public class InboxServiceTests : IDisposable
         Assert.Null(result.Value!.SuggestedReply);
         Assert.Null(result.Value.DraftConfidence);
         Assert.Null(result.Value.DraftCategory);
+    }
+
+    [Fact]
+    public async Task Drafting_is_refused_once_a_free_tier_business_hits_its_monthly_cap()
+    {
+        var freeBusinessId = Guid.CreateVersion7();
+
+        _db.Businesses.Add(new Business
+        {
+            Id = freeBusinessId, Email = "free@shop.com.bd", PasswordHash = "x",
+            OwnerName = "Free Owner", BusinessName = "Free Shop", PlanTier = PlanTier.Free,
+        });
+
+        for (var i = 0; i < UsageLimits.FreeInboxDraftsPerMonth; i++)
+        {
+            _db.AiUsageEvents.Add(new AiUsageEvent
+            {
+                BusinessId = freeBusinessId,
+                Feature = UsageLimits.InboxDraft,
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        }
+
+        await _db.SaveChangesAsync();
+
+        var id = await SeedConversationWithInboundMessageAsync(freeBusinessId);
+
+        var result = await CreateService(freeBusinessId).GenerateDraftAsync(id);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.PlanRequired, result.Error);
     }
 
     [Fact]

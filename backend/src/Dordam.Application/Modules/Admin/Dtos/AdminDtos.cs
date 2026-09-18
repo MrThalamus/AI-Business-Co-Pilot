@@ -68,6 +68,11 @@ public class AdminBusinessSummaryResponse
     public int CommentsHandledCount { get; set; }
 
     public DateTimeOffset LastActivityAtUtc { get; set; }
+
+    /// <summary>"Free" or "Pro". See AdminOverviewService.SetPlanTierAsync for how this changes.</summary>
+    public string PlanTier { get; set; } = "Free";
+
+    public DateTimeOffset? PlanUpdatedAtUtc { get; set; }
 }
 
 /// <summary>One business with per-module activity counts broken out, for the admin detail view.</summary>
@@ -78,6 +83,16 @@ public class AdminBusinessDetailResponse : AdminBusinessSummaryResponse
     public int NegotiationCount { get; set; }
 
     public int RestockNotificationsSentCount { get; set; }
+}
+
+/// <summary>
+/// The manual grant, until a real payment gateway makes this automatic. Deliberately no
+/// "reason" or "paymentReference" field yet — this is Stage 0, see AdminOverviewService's doc.
+/// </summary>
+public class SetPlanTierRequest
+{
+    /// <summary>"Free" or "Pro".</summary>
+    public string PlanTier { get; set; } = "Free";
 }
 
 /// <summary>Platform-wide totals for the admin dashboard.</summary>

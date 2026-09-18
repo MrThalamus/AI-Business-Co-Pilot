@@ -1,6 +1,7 @@
 using Dordam.Application.Ai.Contracts;
 using Dordam.Application.Common.Interfaces.Ai;
 using Dordam.Application.Common.Interfaces.Security;
+using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Negotiations.Dtos;
 using Dordam.Application.Modules.Negotiations.Services;
 using Dordam.Domain.Enums;
@@ -49,6 +50,7 @@ public class NegotiationServiceTests : IDisposable
                 OwnerName = "Owner A",
                 BusinessName = "Shop A",
                 NegotiationEnabled = true,
+                PlanTier = PlanTier.Pro,
             },
             new Business
             {
@@ -58,6 +60,7 @@ public class NegotiationServiceTests : IDisposable
                 OwnerName = "Owner B",
                 BusinessName = "Shop B",
                 NegotiationEnabled = true,
+                PlanTier = PlanTier.Pro,
             });
 
         _db.SaveChanges();
@@ -476,6 +479,40 @@ public class NegotiationServiceTests : IDisposable
 
         var metric = await _db.PilotInteractionMetrics.AsNoTracking().SingleAsync(m => m.BusinessId == BusinessA);
         Assert.Equal("rejected", metric.NegotiationOutcome);
+    }
+
+    [Fact]
+    public async Task A_free_tier_business_is_blocked_from_every_negotiation_endpoint()
+    {
+        var freeBusinessId = Guid.CreateVersion7();
+
+        _db.Businesses.Add(new Business
+        {
+            Id = freeBusinessId,
+            Email = "free@shop.com.bd",
+            PasswordHash = "x",
+            OwnerName = "Free Owner",
+            BusinessName = "Free Shop",
+            NegotiationEnabled = true,
+            PlanTier = PlanTier.Free,
+        });
+
+        await _db.SaveChangesAsync();
+
+        var service = CreateService(freeBusinessId);
+
+        var list = await service.ListAsync(1, 20, status: null);
+        Assert.False(list.IsSuccess);
+        Assert.Equal(ResultError.PlanRequired, list.Error);
+
+        var get = await service.GetAsync(Guid.CreateVersion7());
+        Assert.Equal(ResultError.PlanRequired, get.Error);
+
+        var approve = await service.ApproveAsync(Guid.CreateVersion7(), new ApproveNegotiationRequest());
+        Assert.Equal(ResultError.PlanRequired, approve.Error);
+
+        var reject = await service.RejectAsync(Guid.CreateVersion7(), new RejectNegotiationRequest());
+        Assert.Equal(ResultError.PlanRequired, reject.Error);
     }
 
     public void Dispose()

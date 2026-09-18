@@ -192,6 +192,39 @@ public class InboxService(
                 ResultError.Unauthorized, "No business is signed in.");
         }
 
+        if (business.PlanTier != PlanTier.Pro)
+        {
+            var monthStart = UsageLimits.StartOfCurrentMonthUtc();
+
+            // >= on DateTimeOffset filtered client-side — see PostService.GenerateAsync's
+            // identical comment; same SQLite-vs-PostgreSQL translation limitation.
+            var occurredAtUtc = await db.AiUsageEvents
+                .Where(e => e.BusinessId == businessId && e.Feature == UsageLimits.InboxDraft)
+                .Select(e => e.OccurredAtUtc)
+                .ToListAsync(ct);
+
+            var usedThisMonth = occurredAtUtc.Count(d => d >= monthStart);
+
+            if (usedThisMonth >= UsageLimits.FreeInboxDraftsPerMonth)
+            {
+                // Best-effort caller (the webhook auto-draft path) just gets no cached draft this
+                // time — see MessengerWebhookIngestService, which already discards this Result and
+                // only reacts to a thrown exception. The explicit regenerate endpoint surfaces this
+                // as a real 402 the owner can act on.
+                return Result<ConversationResponse>.Failure(
+                    ResultError.PlanRequired,
+                    $"You've used all {UsageLimits.FreeInboxDraftsPerMonth} free AI drafts this "
+                        + "month. Upgrade to Pro for unlimited Inbox drafting.");
+            }
+        }
+
+        db.AiUsageEvents.Add(new AiUsageEvent
+        {
+            BusinessId = businessId,
+            Feature = UsageLimits.InboxDraft,
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+        });
+
         // Id rather than CapturedAtUtc, same reasoning as the Message queries above — keeps this
         // portable to SQLite in tests. PostService's identical query for captions still orders on
         // CapturedAtUtc unchanged; that one is pre-existing and out of scope here.
@@ -205,7 +238,8 @@ public class InboxService(
         // Product-level override + a floor actually set — matches Product.GetEffectiveFloor()'s own
         // notion of "can this product negotiate at all," not just the business-wide switch.
         bool EffectiveNegotiationEnabled() =>
-            business.NegotiationEnabled
+            business.PlanTier == PlanTier.Pro
+                && business.NegotiationEnabled
                 && conversation.Product is not null
                 && conversation.Product.NegotiationEnabled
                 && conversation.Product.GetEffectiveFloor() is not null;

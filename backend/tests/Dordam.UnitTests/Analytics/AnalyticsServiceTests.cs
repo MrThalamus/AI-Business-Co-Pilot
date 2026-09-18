@@ -45,12 +45,12 @@ public class AnalyticsServiceTests : IDisposable
             new Business
             {
                 Id = BusinessA, Email = "a@shop.com.bd", PasswordHash = "x",
-                OwnerName = "Owner A", BusinessName = "Shop A",
+                OwnerName = "Owner A", BusinessName = "Shop A", PlanTier = PlanTier.Pro,
             },
             new Business
             {
                 Id = BusinessB, Email = "b@shop.com.bd", PasswordHash = "x",
-                OwnerName = "Owner B", BusinessName = "Shop B",
+                OwnerName = "Owner B", BusinessName = "Shop B", PlanTier = PlanTier.Pro,
             });
 
         _db.SaveChanges();
@@ -512,6 +512,40 @@ public class AnalyticsServiceTests : IDisposable
         Assert.Equal(0, result.Value!.TotalProducts);
         Assert.Null(result.Value.AverageDiscountPercent);
         Assert.Empty(result.Value.StaleProducts);
+    }
+
+    [Fact]
+    public async Task A_free_tier_business_gets_the_summary_but_not_per_product_growth()
+    {
+        var freeBusinessId = Guid.CreateVersion7();
+
+        _db.Businesses.Add(new Business
+        {
+            Id = freeBusinessId, Email = "free@shop.com.bd", PasswordHash = "x",
+            OwnerName = "Free Owner", BusinessName = "Free Shop", PlanTier = PlanTier.Free,
+        });
+
+        var product = new Product
+        {
+            BusinessId = freeBusinessId, Name = "Free Tier Item", Price = 500m,
+            StockStatus = StockStatus.InStock, StockQuantity = 3,
+        };
+
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+
+        var service = CreateService(freeBusinessId);
+
+        var summary = await service.GetSummaryAsync();
+        Assert.True(summary.IsSuccess);
+
+        var list = await service.ListProductGrowthAsync(1, 20, staleOnly: null);
+        Assert.False(list.IsSuccess);
+        Assert.Equal(ResultError.PlanRequired, list.Error);
+
+        var single = await service.GetProductGrowthAsync(product.Id);
+        Assert.False(single.IsSuccess);
+        Assert.Equal(ResultError.PlanRequired, single.Error);
     }
 
     public void Dispose()

@@ -23,6 +23,15 @@ public class RestockService(
     public async Task PrepareNotificationsAsync(
         Guid businessId, Guid productId, CancellationToken ct = default)
     {
+        var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        // Restock is Pro-only in its entirety — a Free-tier stock update still succeeds, it just
+        // never stages notifications nobody on this plan can ever see or send.
+        if (business is null || business.PlanTier != PlanTier.Pro)
+        {
+            return;
+        }
+
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == productId, ct);
 
         if (product is null)
@@ -63,10 +72,23 @@ public class RestockService(
     public async Task<Result<IReadOnlyList<WaitlistEntryResponse>>> GetWaitlistAsync(
         Guid productId, CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<IReadOnlyList<WaitlistEntryResponse>>.Failure(
                 ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business is null)
+        {
+            return Result<IReadOnlyList<WaitlistEntryResponse>>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<IReadOnlyList<WaitlistEntryResponse>>(business, "Restock") is { } gate)
+        {
+            return gate;
         }
 
         var product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId, ct);
@@ -96,10 +118,23 @@ public class RestockService(
     public async Task<Result<IReadOnlyList<PendingRestockResponse>>> GetPendingAsync(
         CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<IReadOnlyList<PendingRestockResponse>>.Failure(
                 ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (business is null)
+        {
+            return Result<IReadOnlyList<PendingRestockResponse>>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<IReadOnlyList<PendingRestockResponse>>(business, "Restock") is { } gate)
+        {
+            return gate;
         }
 
         var pending = await db.RestockNotifications.AsNoTracking()
@@ -134,7 +169,17 @@ public class RestockService(
 
         var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
 
-        if (business?.FacebookPageId is null || business.EncryptedPageAccessToken is null)
+        if (business is null)
+        {
+            return Result<NotifyResultResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<NotifyResultResponse>(business, "Restock") is { } gate)
+        {
+            return gate;
+        }
+
+        if (business.FacebookPageId is null || business.EncryptedPageAccessToken is null)
         {
             return Result<NotifyResultResponse>.Failure(
                 ResultError.Validation,

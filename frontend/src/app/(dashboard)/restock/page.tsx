@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Badge, Card, PageIntro } from '@/components/UI';
+import { Badge, Card, PageIntro, UpgradeGate } from '@/components/UI';
 import { ApiError } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import * as productsApi from '@/lib/api/products';
 import * as restockApi from '@/lib/api/restock';
 import { SocialPlatform, StockStatus } from '@/types/api';
@@ -26,6 +27,8 @@ function platformLabel(platform: SocialPlatform): string {
 }
 
 export default function Restock() {
+  const { business } = useAuth();
+  const isPro = business?.planTier === 'Pro';
   const queryClient = useQueryClient();
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [notifyResult, setNotifyResult] = useState<{ productId: string; sent: number; failed: number } | null>(null);
@@ -34,17 +37,19 @@ export default function Restock() {
   const pendingQuery = useQuery({
     queryKey: ['restock-pending'],
     queryFn: restockApi.getPending,
+    enabled: isPro,
   });
 
   const outOfStockQuery = useQuery({
     queryKey: ['products', 'out-of-stock'],
     queryFn: () => productsApi.listProducts({ stockStatus: StockStatus.OutOfStock, pageSize: 50 }),
+    enabled: isPro,
   });
 
   const waitlistQuery = useQuery({
     queryKey: ['waitlist', selectedProductId],
     queryFn: () => restockApi.getWaitlist(selectedProductId!),
-    enabled: !!selectedProductId,
+    enabled: isPro && !!selectedProductId,
   });
 
   const notifyMutation = useMutation({
@@ -60,6 +65,15 @@ export default function Restock() {
   const pending = pendingQuery.data ?? [];
   const outOfStock = outOfStockQuery.data?.items ?? [];
   const selectedProduct = outOfStock.find((p) => p.id === selectedProductId);
+
+  if (!isPro) {
+    return (
+      <UpgradeGate
+        feature="Restock"
+        description="Automatically track who asked about an out-of-stock product and notify them the moment it's back — upgrade to Pro to turn this on."
+      />
+    );
+  }
 
   return (
     <div className="content">

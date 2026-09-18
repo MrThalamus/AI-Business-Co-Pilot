@@ -9,6 +9,7 @@ using Dordam.Application.Common.Models;
 using Dordam.Application.Modules.Marketing.Dtos;
 using Dordam.Application.Modules.Marketing.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Marketing;
 using Dordam.Infrastructure.Persistence;
@@ -197,6 +198,32 @@ public class PostApprovalTests : IDisposable
     // this in-memory harness, not of the code (PostgreSQL translates it fine). That path is
     // verified against a real PostgreSQL database instead. The refusal case below does not reach
     // the query, so it runs here.
+
+    [Fact]
+    public async Task Generate_is_refused_once_a_free_tier_business_hits_its_monthly_cap()
+    {
+        // This business defaults to PlanTier.Free (never set above). The cap check runs and
+        // short-circuits before the DateTimeOffset-ordering query the note above describes, so
+        // this refusal case is reachable here even though the happy path is not.
+        for (var i = 0; i < UsageLimits.FreeMarketingGeneratesPerMonth; i++)
+        {
+            _db.AiUsageEvents.Add(new AiUsageEvent
+            {
+                BusinessId = BusinessId,
+                Feature = UsageLimits.MarketingGenerate,
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        }
+
+        await _db.SaveChangesAsync();
+
+        var id = await SeedPostAsync(PostStatus.Draft);
+
+        var result = await _service.GenerateAsync(id, new GenerateCaptionRequest());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.PlanRequired, result.Error);
+    }
 
     [Fact]
     public async Task A_published_post_cannot_be_deleted_through_the_api()

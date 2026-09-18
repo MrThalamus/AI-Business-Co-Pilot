@@ -14,6 +14,9 @@ public enum ResultError
 
     /// <summary>The caller is inside a cooldown of its own making, e.g. a resend sent too soon.</summary>
     TooManyRequests = 6,
+
+    /// <summary>The action is real and well-formed, but the business's plan does not include it.</summary>
+    PlanRequired = 7,
 }
 
 /// <summary>

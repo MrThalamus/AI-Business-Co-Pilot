@@ -72,6 +72,34 @@ public class AdminOverviewService(IDordamDbContext db) : IAdminOverviewService
             ToDetail(row, lastActivityByBusiness.GetValueOrDefault(row.Id, row.UpdatedAtUtc)));
     }
 
+    public async Task<Result<AdminBusinessDetailResponse>> SetPlanTierAsync(
+        Guid id, string planTier, CancellationToken ct = default)
+    {
+        if (!Enum.TryParse<PlanTier>(planTier, ignoreCase: true, out var parsed))
+        {
+            return Result<AdminBusinessDetailResponse>.Failure(
+                ResultError.Validation, "planTier must be \"Free\" or \"Pro\".");
+        }
+
+        // IgnoreQueryFilters + the Role==Owner check, same as every other read here — this can
+        // only ever target a seller's business, never the admin seed row (which has no plan of
+        // its own to set) or another admin.
+        var business = await db.Businesses.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(b => b.Id == id && b.Role == UserRole.Owner, ct);
+
+        if (business is null)
+        {
+            return Result<AdminBusinessDetailResponse>.Failure(ResultError.NotFound, "Business not found.");
+        }
+
+        business.PlanTier = parsed;
+        business.PlanUpdatedAtUtc = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+
+        return await GetBusinessAsync(id, ct);
+    }
+
     public async Task<Result<AdminPlatformStatsResponse>> GetStatsAsync(CancellationToken ct = default)
     {
         var since = DateTimeOffset.UtcNow.AddDays(-30);
@@ -192,6 +220,8 @@ public class AdminOverviewService(IDordamDbContext db) : IAdminOverviewService
         b.UpdatedAtUtc,
         b.FacebookPageId != null && b.PageTokenIsValid,
         b.FacebookPageName,
+        b.PlanTier,
+        b.PlanUpdatedAtUtc,
         db.Products.IgnoreQueryFilters().Count(p => p.BusinessId == b.Id),
         db.Conversations.IgnoreQueryFilters().Count(c => c.BusinessId == b.Id),
         db.Comments.IgnoreQueryFilters().Count(c => c.BusinessId == b.Id),
@@ -243,6 +273,8 @@ public class AdminOverviewService(IDordamDbContext db) : IAdminOverviewService
         DateTimeOffset UpdatedAtUtc,
         bool FacebookConnected,
         string? FacebookPageName,
+        PlanTier PlanTier,
+        DateTimeOffset? PlanUpdatedAtUtc,
         int ProductCount,
         int ConversationCount,
         int TotalCommentsCount,
@@ -262,6 +294,8 @@ public class AdminOverviewService(IDordamDbContext db) : IAdminOverviewService
         ConversationCount = row.ConversationCount,
         CommentsHandledCount = row.CommentsHandledCount,
         LastActivityAtUtc = lastActivityAtUtc,
+        PlanTier = row.PlanTier.ToString(),
+        PlanUpdatedAtUtc = row.PlanUpdatedAtUtc,
     };
 
     private static AdminBusinessDetailResponse ToDetail(BusinessCountsRow row, DateTimeOffset lastActivityAtUtc) => new()
@@ -276,6 +310,8 @@ public class AdminOverviewService(IDordamDbContext db) : IAdminOverviewService
         ConversationCount = row.ConversationCount,
         CommentsHandledCount = row.CommentsHandledCount,
         LastActivityAtUtc = lastActivityAtUtc,
+        PlanTier = row.PlanTier.ToString(),
+        PlanUpdatedAtUtc = row.PlanUpdatedAtUtc,
         TotalCommentsCount = row.TotalCommentsCount,
         NegotiationCount = row.NegotiationCount,
         RestockNotificationsSentCount = row.RestockNotificationsSentCount,

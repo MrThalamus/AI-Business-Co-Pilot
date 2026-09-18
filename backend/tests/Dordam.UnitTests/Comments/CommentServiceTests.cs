@@ -8,6 +8,7 @@ using Dordam.Application.Modules.Comments.Services;
 using Dordam.Application.Modules.Inbox.Dtos;
 using Dordam.Application.Modules.Inbox.Services;
 using Dordam.Domain.Enums;
+using Dordam.Domain.Modules.Analytics;
 using Dordam.Domain.Modules.Businesses;
 using Dordam.Domain.Modules.Catalog;
 using Dordam.Domain.Modules.Conversations;
@@ -57,6 +58,7 @@ public class CommentServiceTests : IDisposable
                 FacebookPageId = "page-a",
                 EncryptedPageAccessToken = "enc:page-token-a",
                 PageTokenIsValid = true,
+                PlanTier = PlanTier.Pro,
             },
             new Business
             {
@@ -65,6 +67,7 @@ public class CommentServiceTests : IDisposable
                 PasswordHash = "x",
                 OwnerName = "Owner B",
                 BusinessName = "Shop B",
+                PlanTier = PlanTier.Pro,
             });
 
         _db.SaveChanges();
@@ -522,6 +525,39 @@ public class CommentServiceTests : IDisposable
 
         var listResult = await CreateService(BusinessB).ListAsync(1, 20, null, null);
         Assert.Empty(listResult.Value!.Items);
+    }
+
+    // --- plan gating ---------------------------------------------------------------------
+
+    [Fact]
+    public async Task Classification_is_refused_once_a_free_tier_business_hits_its_monthly_cap()
+    {
+        var freeBusinessId = Guid.CreateVersion7();
+
+        _db.Businesses.Add(new Business
+        {
+            Id = freeBusinessId, Email = "free@shop.com.bd", PasswordHash = "x",
+            OwnerName = "Free Owner", BusinessName = "Free Shop", PlanTier = PlanTier.Free,
+        });
+
+        for (var i = 0; i < UsageLimits.FreeCommentClassificationsPerMonth; i++)
+        {
+            _db.AiUsageEvents.Add(new AiUsageEvent
+            {
+                BusinessId = freeBusinessId,
+                Feature = UsageLimits.CommentClassify,
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+            });
+        }
+
+        await _db.SaveChangesAsync();
+
+        var (_, commentId, _) = await SeedAsync(freeBusinessId, autoReplyEnabled: false);
+
+        var result = await CreateService(freeBusinessId).ClassifyAsync(commentId);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ResultError.PlanRequired, result.Error);
     }
 
     public void Dispose()

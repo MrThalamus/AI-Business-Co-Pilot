@@ -139,6 +139,40 @@ public class CommentService(
             return Result<CommentResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
         }
 
+        if (business.PlanTier != PlanTier.Pro)
+        {
+            var monthStart = UsageLimits.StartOfCurrentMonthUtc();
+
+            // >= on DateTimeOffset filtered client-side — see PostService.GenerateAsync's
+            // identical comment; SQLite (tests) cannot translate the comparison, PostgreSQL
+            // (production) is unaffected either way.
+            var occurredAtUtc = await db.AiUsageEvents
+                .Where(e => e.BusinessId == businessId && e.Feature == UsageLimits.CommentClassify)
+                .Select(e => e.OccurredAtUtc)
+                .ToListAsync(ct);
+
+            var usedThisMonth = occurredAtUtc.Count(d => d >= monthStart);
+
+            if (usedThisMonth >= UsageLimits.FreeCommentClassificationsPerMonth)
+            {
+                // Best-effort caller (the webhook auto-classify path) just leaves the comment as
+                // Received this time — CommentWebhookIngestService already discards this Result
+                // and only reacts to a thrown exception. The explicit reclassify endpoint
+                // surfaces this as a real 402 the owner can act on.
+                return Result<CommentResponse>.Failure(
+                    ResultError.PlanRequired,
+                    $"You've used all {UsageLimits.FreeCommentClassificationsPerMonth} free comment "
+                        + "classifications this month. Upgrade to Pro for unlimited comment handling.");
+            }
+        }
+
+        db.AiUsageEvents.Add(new AiUsageEvent
+        {
+            BusinessId = businessId,
+            Feature = UsageLimits.CommentClassify,
+            OccurredAtUtc = DateTimeOffset.UtcNow,
+        });
+
         var styleSamples = await db.OwnerStyleSamples
             .AsNoTracking()
             .OrderByDescending(s => s.Id)
@@ -192,7 +226,7 @@ public class CommentService(
             OccurredAtUtc = classifiedAtUtc,
         });
 
-        await MaybeAddToWaitlistAsync(businessId, comment, intent, ct);
+        await MaybeAddToWaitlistAsync(business, comment, intent, ct);
 
         // Unconditional on the auto-reply toggle: this is a privacy safeguard, not an auto-reply
         // convenience, so an owner who has auto-reply switched off still gets the protection.
@@ -403,7 +437,8 @@ public class CommentService(
     /// asked from the comment side instead of the DM side.
     /// </summary>
     private static bool EffectiveNegotiationEnabled(Business business, Product? product) =>
-        business.NegotiationEnabled
+        business.PlanTier == PlanTier.Pro
+            && business.NegotiationEnabled
             && product is not null
             && product.NegotiationEnabled
             && product.GetEffectiveFloor() is not null;
@@ -563,8 +598,15 @@ public class CommentService(
     /// index on InquiryContact means asking twice never duplicates the waitlist entry.
     /// </summary>
     private async Task MaybeAddToWaitlistAsync(
-        Guid businessId, Comment comment, CommentIntent intent, CancellationToken ct)
+        Business business, Comment comment, CommentIntent intent, CancellationToken ct)
     {
+        // Restock is Pro-only in its entirety — a Free-tier business gets no waitlist rows at
+        // all, not a waitlist it can never see or notify from.
+        if (business.PlanTier != PlanTier.Pro)
+        {
+            return;
+        }
+
         if (comment.Product is null
             || comment.Product.StockStatus != StockStatus.OutOfStock
             || intent is not (CommentIntent.Availability or CommentIntent.OrderRequest))
@@ -598,7 +640,7 @@ public class CommentService(
 
         db.InquiryContacts.Add(new InquiryContact
         {
-            BusinessId = businessId,
+            BusinessId = business.Id,
             ProductId = comment.Product.Id,
             Platform = SocialPlatform.Facebook,
             CustomerExternalId = comment.AuthorExternalId,

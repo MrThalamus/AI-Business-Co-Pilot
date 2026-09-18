@@ -204,10 +204,24 @@ public class NegotiationService(
         NegotiationStatus? status,
         CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<PagedResult<NegotiationResponse>>.Failure(
                 ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var callerBusiness = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (callerBusiness is null)
+        {
+            return Result<PagedResult<NegotiationResponse>>.Failure(
+                ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<PagedResult<NegotiationResponse>>(callerBusiness, "Price negotiation")
+            is { } gate)
+        {
+            return gate;
         }
 
         page = page < 1 ? 1 : page;
@@ -241,9 +255,21 @@ public class NegotiationService(
 
     public async Task<Result<NegotiationResponse>> GetAsync(Guid id, CancellationToken ct = default)
     {
-        if (tenant.BusinessId is null)
+        if (tenant.BusinessId is not { } businessId)
         {
             return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var callerBusiness = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (callerBusiness is null)
+        {
+            return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<NegotiationResponse>(callerBusiness, "Price negotiation") is { } gate)
+        {
+            return gate;
         }
 
         var negotiation = await db.Negotiations.AsNoTracking()
@@ -261,6 +287,18 @@ public class NegotiationService(
         if (tenant.BusinessId is not { } businessId)
         {
             return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var callerBusiness = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (callerBusiness is null)
+        {
+            return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<NegotiationResponse>(callerBusiness, "Price negotiation") is { } gate)
+        {
+            return gate;
         }
 
         var negotiation = await db.Negotiations
@@ -313,6 +351,18 @@ public class NegotiationService(
         if (tenant.BusinessId is not { } businessId)
         {
             return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        var callerBusiness = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId, ct);
+
+        if (callerBusiness is null)
+        {
+            return Result<NegotiationResponse>.Failure(ResultError.Unauthorized, "No business is signed in.");
+        }
+
+        if (PlanGate.RequirePro<NegotiationResponse>(callerBusiness, "Price negotiation") is { } gate)
+        {
+            return gate;
         }
 
         var negotiation = await db.Negotiations

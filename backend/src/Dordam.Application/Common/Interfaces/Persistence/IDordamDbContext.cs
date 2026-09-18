@@ -42,6 +42,9 @@ public interface IDordamDbContext
 
     DbSet<PilotInteractionMetric> PilotInteractionMetrics { get; }
 
+    /// <summary>Metered AI calls — see AiUsageEvent's doc for why this exists separately from PilotInteractionMetric.</summary>
+    DbSet<AiUsageEvent> AiUsageEvents { get; }
+
     /// <summary>
     /// In-progress Page connections. Unfiltered, because the OAuth callback runs with no tenant —
     /// see the note in <c>DordamDbContext.OnModelCreating</c>.

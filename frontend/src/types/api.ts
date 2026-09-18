@@ -153,6 +153,23 @@ export interface BusinessProfileResponse {
   styleCalibrated: boolean;
   preferredLanguage: AiLanguage;
   role: 'Owner' | 'Admin';
+  /** "Free" or "Pro" — Restock and Price Negotiation are Pro-only in their entirety. */
+  planTier: 'Free' | 'Pro';
+}
+
+// --- usage ---
+
+export interface FeatureUsageResponse {
+  used: number;
+  /** Null means unlimited — Pro tier. */
+  limit: number | null;
+}
+
+export interface UsageSummaryResponse {
+  planTier: 'Free' | 'Pro';
+  marketingGenerates: FeatureUsageResponse;
+  inboxDrafts: FeatureUsageResponse;
+  commentClassifications: FeatureUsageResponse;
 }
 
 export interface UpdatePreferredLanguageRequest {
@@ -507,12 +524,19 @@ export interface AdminBusinessSummaryResponse {
   conversationCount: number;
   commentsHandledCount: number;
   lastActivityAtUtc: string;
+  planTier: 'Free' | 'Pro';
+  planUpdatedAtUtc: string | null;
 }
 
 export interface AdminBusinessDetailResponse extends AdminBusinessSummaryResponse {
   totalCommentsCount: number;
   negotiationCount: number;
   restockNotificationsSentCount: number;
+}
+
+/** Stage 0 of billing — no payment gateway yet, the admin grants this by hand. */
+export interface SetPlanTierRequest {
+  planTier: 'Free' | 'Pro';
 }
 
 export interface AdminPlatformStatsResponse {

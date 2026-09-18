@@ -8,9 +8,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace Dordam.Api.Controllers;
 
 /// <summary>
-/// Platform admin's read-only view across every business. Nothing here creates, edits, or
-/// deletes anything — a tenant's own data stays reachable only through that tenant's own
-/// authenticated session.
+/// Platform admin's view across every business. Read-only except the plan-tier grant below —
+/// a tenant's own data otherwise stays reachable only through that tenant's own authenticated
+/// session, and nothing here ever creates, edits, or deletes a seller's own comments, DMs,
+/// products or negotiations.
 /// </summary>
 [Route("api/admin")]
 [Authorize(Policy = DordamPolicies.AdminOnly)]
@@ -34,6 +35,21 @@ public class AdminController(IAdminOverviewService overview) : ApiControllerBase
     public async Task<IActionResult> GetBusiness(Guid id, CancellationToken ct)
     {
         var result = await overview.GetBusinessAsync(id, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : Problem(result);
+    }
+
+    /// <summary>
+    /// Stage 0 of billing, before a payment gateway is wired up: the admin verifies a payment
+    /// out of band and grants or revokes Pro by hand. See IAdminOverviewService's doc.
+    /// </summary>
+    [HttpPatch("businesses/{id:guid}/plan")]
+    [ProducesResponseType<AdminBusinessDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SetPlanTier(Guid id, SetPlanTierRequest request, CancellationToken ct)
+    {
+        var result = await overview.SetPlanTierAsync(id, request.PlanTier, ct);
 
         return result.IsSuccess ? Ok(result.Value) : Problem(result);
     }

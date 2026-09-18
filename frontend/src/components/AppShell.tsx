@@ -12,21 +12,23 @@ import { ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { readStoredAuth } from '@/lib/auth/token';
 
-const ownerNav = [
+type NavItem = { label: string; href: string; icon: string; proOnly?: boolean };
+
+const ownerNav: NavItem[] = [
   { label: 'Overview', href: '/overview', icon: '⌂' },
   { label: 'Inbox', href: '/inbox', icon: '✉' },
   { label: 'Comments', href: '/comments', icon: '◌' },
   { label: 'Approvals', href: '/approvals', icon: '✓' },
   { label: 'Marketing', href: '/marketing', icon: '✦' },
-  { label: 'Negotiations', href: '/negotiations', icon: '৳' },
+  { label: 'Negotiations', href: '/negotiations', icon: '৳', proOnly: true },
   { label: 'Analytics', href: '/analytics', icon: '▥' },
-  { label: 'Restock', href: '/restock', icon: '□' },
+  { label: 'Restock', href: '/restock', icon: '□', proOnly: true },
   { label: 'Products', href: '/products', icon: '◇' },
 ];
 
 // Platform admins are not sellers — they see none of the seller workspace, only their own
 // read-only overview across every business.
-const adminNav = [
+const adminNav: NavItem[] = [
   { label: 'Overview', href: '/admin', icon: '🛡' },
   { label: 'Businesses', href: '/admin/businesses', icon: '🏬' },
 ];
@@ -68,6 +70,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [business, pathname, router]);
 
   const isAdmin = business?.role === 'Admin';
+  const isFreeTier = business?.planTier !== 'Pro';
 
   const connectionQuery = useQuery({
     queryKey: ['facebook-connection'],
@@ -130,14 +133,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <div className="nav-section">{isAdmin ? 'Admin' : 'Workspace'}</div>
           {(isAdmin ? adminNav : ownerNav).map((item) => {
             const active = pathname === item.href || pathname.startsWith(item.href + '/');
+            const locked = item.proOnly && isFreeTier;
             return (
               <Link
                 className={`nav-item ${active ? 'active' : ''}`}
                 href={item.href}
                 key={item.href}
                 onClick={() => setIsMenuOpen(false)}
+                style={locked ? { justifyContent: 'space-between' } : undefined}
               >
-                <span className="nav-icon">{item.icon}</span>{item.label}
+                <span style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                  <span className="nav-icon">{item.icon}</span>{item.label}
+                </span>
+                {locked && <span className="badge blue">PRO</span>}
               </Link>
             );
           })}

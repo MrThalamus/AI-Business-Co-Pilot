@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Handshake, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '@/lib/api/client';
+import { UpgradeGate } from '@/components/UI';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import * as analyticsApi from '@/lib/api/analytics';
 import * as negotiationsApi from '@/lib/api/negotiations';
 import { NegotiationStatus, type NegotiationResponse } from '@/types/api';
@@ -61,6 +63,8 @@ function money(value: number | null): string {
 }
 
 export default function NegotiationsPage() {
+  const { business } = useAuth();
+  const isPro = business?.planTier === 'Pro';
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<FilterKey>('All');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -72,11 +76,13 @@ export default function NegotiationsPage() {
   const negotiationsQuery = useQuery({
     queryKey: ['negotiations', 'list', status ?? 'all'],
     queryFn: () => negotiationsApi.listNegotiations({ status, pageSize: 50 }),
+    enabled: isPro,
   });
 
   const escalatedQuery = useQuery({
     queryKey: ['negotiations', 'escalated'],
     queryFn: () => negotiationsApi.listNegotiations({ status: NegotiationStatus.EscalatedBelowFloor, pageSize: 50 }),
+    enabled: isPro,
   });
 
   const summaryQuery = useQuery({
@@ -121,6 +127,15 @@ export default function NegotiationsPage() {
   const items = negotiationsQuery.data?.items ?? [];
   const summary = summaryQuery.data;
   const escalatedCount = escalatedQuery.data?.totalCount ?? 0;
+
+  if (!isPro) {
+    return (
+      <UpgradeGate
+        feature="Price Negotiation"
+        description="Let AI bargain within a floor you set, never below it, and step in only when a deal needs your call — upgrade to Pro to turn this on."
+      />
+    );
+  }
 
   return (
     <div className="space-y-5">

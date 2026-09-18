@@ -132,6 +132,9 @@ public class BusinessProfileResponse
 
     /// <summary>"Owner" or "Admin" — lets the frontend route a platform admin to its own area.</summary>
     public string Role { get; set; } = "Owner";
+
+    /// <summary>"Free" or "Pro" — lets the frontend show upgrade prompts without a round trip.</summary>
+    public string PlanTier { get; set; } = "Free";
 }
 
 /// <summary>Updates the owner's default language for AI generation.</summary>

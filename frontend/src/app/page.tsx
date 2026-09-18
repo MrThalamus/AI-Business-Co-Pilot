@@ -17,6 +17,7 @@ import {
   Lock,
   MessageCircle,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Wordmark } from "@/components/Wordmark";
@@ -153,6 +154,50 @@ const metrics = [
   { label: "Stale products", value: 3, note: "no inquiry in 14 days" },
 ];
 
+// Restock and Price Negotiation are Pro-only in their entirety, not just capped — the two
+// modules the backend refuses outright on Free (see PlanGate.RequirePro). Comments, Marketing
+// and Inbox stay available on Free but metered, since those are the calls that cost real money
+// on every use regardless of plan.
+const plans = [
+  {
+    name: "Free",
+    price: "৳0",
+    period: "forever",
+    hue: "hue-sky",
+    tagline: "Everything you need to try the co-pilot end to end.",
+    cta: "Start free",
+    highlight: false,
+    features: [
+      { text: "Comment classification — 50 a month", included: true },
+      { text: "Inbox drafts — 50 a month", included: true },
+      { text: "Marketing generation — 10 a month", included: true },
+      { text: "Growth summary", included: true },
+      { text: "1 connected Facebook Page", included: true },
+      { text: "Price negotiation", included: false },
+      { text: "Restock waitlist & back-in-stock alerts", included: false },
+      { text: "Per-product analytics", included: false },
+    ],
+  },
+  {
+    name: "Pro",
+    price: "৳500",
+    period: "/month",
+    hue: "hue-amber",
+    tagline: "Everything unlocked, including the two modules Free doesn't get.",
+    cta: "Get Pro",
+    highlight: true,
+    features: [
+      { text: "Comment classification, unlimited", included: true },
+      { text: "Inbox drafts, unlimited", included: true },
+      { text: "Marketing generation, unlimited", included: true },
+      { text: "Full growth analytics, per product", included: true },
+      { text: "Price negotiation, floor enforced in code", included: true },
+      { text: "Restock waitlist & back-in-stock alerts", included: true },
+      { text: "1 connected Facebook Page", included: true },
+    ],
+  },
+];
+
 const faqs = [
   {
     q: "Will it message my customers without me?",
@@ -252,6 +297,12 @@ export default function LandingPage() {
               className="text-[13px] font-medium text-ink/68 transition hover:text-ink"
             >
               The workspace
+            </a>
+            <a
+              href="#pricing"
+              className="text-[13px] font-medium text-ink/68 transition hover:text-ink"
+            >
+              Pricing
             </a>
           </div>
 
@@ -655,6 +706,115 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ================= PRICING ================= */}
+      <div className="sp-band-cool">
+        <section
+          id="pricing"
+          className={`${SHELL} scroll-mt-24 py-16 sm:py-24`}
+          aria-labelledby="pricing-heading"
+        >
+          <Reveal className="mx-auto max-w-xl text-center">
+            <span className="sp-eyebrow hue-amber">Pricing</span>
+            <RevealText
+              id="pricing-heading"
+              text="Free to start. ৳500 to unlock everything."
+              className="sp-display mt-4 text-[30px] leading-[1.08] sm:text-[42px]"
+            />
+            <p className="mt-5 text-[15px] leading-relaxed text-ink/68 sm:text-[16px]">
+              Restock and Price Negotiation are Pro-only, not capped — the rest of the co-pilot
+              is free to run, metered on the two calls that cost real money.
+            </p>
+          </Reveal>
+
+          <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2 sm:items-start">
+            {plans.map((plan, index) => (
+              <Reveal key={plan.name} delay={index * 90}>
+                <div
+                  className={`sp-card relative h-full p-7 sm:p-8 ${
+                    plan.highlight ? "sm:-translate-y-2" : ""
+                  }`}
+                  style={
+                    plan.highlight
+                      ? {
+                          boxShadow:
+                            "var(--lift-3), 0 32px 64px -30px color-mix(in srgb, var(--color-taka-ink) 55%, transparent)",
+                          borderImage:
+                            "linear-gradient(180deg, color-mix(in srgb, var(--color-taka-ink) 55%, transparent), rgba(255,255,255,0.06) 40%) 1",
+                        }
+                      : undefined
+                  }
+                >
+                  {plan.highlight && (
+                    <span className="sp-eyebrow hue-amber absolute -top-3.5 left-1/2 -translate-x-1/2">
+                      <Sparkles aria-hidden="true" className="size-3" />
+                      Most popular
+                    </span>
+                  )}
+
+                  <p className="text-[13.5px] font-bold tracking-wide text-ink/70 uppercase">
+                    {plan.name}
+                  </p>
+
+                  <div className="mt-3 flex items-baseline gap-1.5">
+                    <span className="sp-display sp-numeric text-[40px] leading-none font-semibold text-ink sm:text-[46px]">
+                      {plan.price}
+                    </span>
+                    <span className="text-[13px] text-ink/55">{plan.period}</span>
+                  </div>
+
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-ink/68">
+                    {plan.tagline}
+                  </p>
+
+                  <Link
+                    href="/register"
+                    className={
+                      plan.highlight
+                        ? "sp-cta group mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-[14px] font-semibold text-canvas motion-safe:hover:-translate-y-0.5"
+                        : "sp-cta-ghost group mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-[14px] font-semibold text-ink motion-safe:hover:-translate-y-0.5"
+                    }
+                  >
+                    {plan.cta}
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-3.5 transition-transform motion-safe:group-hover:translate-x-0.5"
+                    />
+                  </Link>
+
+                  <ul className="sp-rule-top mt-7 flex list-none flex-col gap-3 pt-6">
+                    {plan.features.map((feature) => (
+                      <li
+                        key={feature.text}
+                        className={`flex items-start gap-2.5 text-[13.5px] leading-snug ${
+                          feature.included ? "text-ink/80" : "text-ink/40"
+                        }`}
+                      >
+                        {feature.included ? (
+                          <Check
+                            aria-hidden="true"
+                            className="mt-0.5 size-4 shrink-0 text-approve"
+                          />
+                        ) : (
+                          <Lock
+                            aria-hidden="true"
+                            className="mt-0.5 size-4 shrink-0 text-ink/30"
+                          />
+                        )}
+                        {feature.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+
+          <p className="mt-8 text-center text-[12px] text-ink/55">
+            No card to start free. Prices in Bangladeshi Taka.
+          </p>
+        </section>
+      </div>
+
       {/* ================= FAQ ================= */}
       <div className="sp-band-cool">
         <section
@@ -778,6 +938,12 @@ export default function LandingPage() {
                     className="text-[13px] text-ink/68 transition hover:text-ink"
                   >
                     The workspace
+                  </a>
+                  <a
+                    href="#pricing"
+                    className="text-[13px] text-ink/68 transition hover:text-ink"
+                  >
+                    Pricing
                   </a>
                 </div>
               </div>
