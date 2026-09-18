@@ -14,7 +14,6 @@ using Dordam.Domain.Modules.Conversations;
 using Dordam.Domain.Modules.Integrations;
 using Dordam.Domain.Modules.Restock;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace Dordam.Application.Modules.Comments.Services;
 
@@ -37,8 +36,7 @@ public class CommentService(
     ICommentReplier replier,
     ICommentPrivateReplySender privateReplySender,
     IInboxService inbox,
-    ITokenProtector tokenProtector,
-    ILogger<CommentService> logger) : ICommentService
+    ITokenProtector tokenProtector) : ICommentService
 {
     private const int MaxPageSize = 100;
 
@@ -195,17 +193,6 @@ public class CommentService(
         });
 
         await MaybeAddToWaitlistAsync(businessId, comment, intent, ct);
-
-        // Temporary diagnostic: a Price-intent comment on a product that visibly has negotiation
-        // enabled and a valid floor is not routing to DM as expected. Logging every input to this
-        // decision to see which one differs from what the database shows.
-        logger.LogInformation(
-            "Negotiation routing check for comment {CommentId}: intent={Intent}, "
-                + "businessNegotiationEnabled={BusinessNegotiationEnabled}, productId={ProductId}, "
-                + "productIsNull={ProductIsNull}, productNegotiationEnabled={ProductNegotiationEnabled}, "
-                + "effectiveFloor={EffectiveFloor}",
-            comment.Id, intent, business.NegotiationEnabled, comment.ProductId,
-            comment.Product is null, comment.Product?.NegotiationEnabled, comment.Product?.GetEffectiveFloor());
 
         // Unconditional on the auto-reply toggle: this is a privacy safeguard, not an auto-reply
         // convenience, so an owner who has auto-reply switched off still gets the protection.
@@ -585,14 +572,27 @@ public class CommentService(
             return;
         }
 
-        var alreadyWaiting = await db.InquiryContacts.AnyAsync(
+        var existing = await db.InquiryContacts.FirstOrDefaultAsync(
             i => i.ProductId == comment.Product.Id
                 && i.Platform == SocialPlatform.Facebook
                 && i.CustomerExternalId == comment.AuthorExternalId,
             ct);
 
-        if (alreadyWaiting)
+        if (existing is not null)
         {
+            // A row already exists under the unique (BusinessId, ProductId, Platform,
+            // CustomerExternalId) index this sits on, so a repeat inquiry can never insert a
+            // second one — it has to re-arm this one instead. Only when they were already served
+            // (or had opted out): still-genuinely-waiting is left untouched, exactly the dedup
+            // this used to do, just no longer confusing "already notified once" with that.
+            if (existing.HasBeenNotified || !existing.WantsRestockAlert)
+            {
+                existing.HasBeenNotified = false;
+                existing.WantsRestockAlert = true;
+                existing.SourceCommentId = comment.Id;
+                existing.InquiredAtUtc = DateTimeOffset.UtcNow;
+            }
+
             return;
         }
 

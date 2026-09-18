@@ -14,7 +14,6 @@ using Dordam.Domain.Modules.Conversations;
 using Dordam.Domain.Modules.Marketing;
 using Dordam.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dordam.UnitTests.Comments;
 
@@ -77,7 +76,7 @@ public class CommentServiceTests : IDisposable
 
         return new CommentService(
             db, new FixedTenant(tenantId), _classifier, _replier, _privateReplySender, _inbox,
-            new FakeTokenProtector(), NullLogger<CommentService>.Instance);
+            new FakeTokenProtector());
     }
 
     private async Task<(Guid PostId, Guid CommentId, Guid ProductId)> SeedAsync(
